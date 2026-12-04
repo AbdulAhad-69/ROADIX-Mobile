@@ -3,17 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'src/app.dart';
-import 'src/core/config/app_config.dart';
+import 'src/app/app.dart';
+import 'src/app/config/app_config.dart';
 
-/// Legacy top-level reference to the Supabase client for backward compatibility
+/// Top-level Supabase client accessor.
 SupabaseClient get supabase => Supabase.instance.client;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppConfig.initialize();
 
-  // Status bar styling: dark icons on porcelain background
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -22,7 +21,6 @@ Future<void> main() async {
     ),
   );
 
-  // Initialize Supabase Client with environment configuration
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     // ignore: deprecated_member_use

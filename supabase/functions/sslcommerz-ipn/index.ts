@@ -2,6 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") {
+    return Response.json({ error: "Method not allowed." }, { status: 405 });
+  }
   try {
     const rawBody = await req.text();
     const params = new URLSearchParams(rawBody);

@@ -6,13 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/services/supabase_service.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/core/network/supabase_service.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
 import 'package:roadix_mobile/src/core/utils/geometry_utils.dart';
 import 'package:roadix_mobile/src/core/utils/phone_utils.dart';
-import 'package:roadix_mobile/theme/app_colors.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/app/theme/app_colors.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,18 +45,23 @@ void main() {
   // TIER 1: FEATURE COVERAGE (Core Functional & Visual Elements)
   // =========================================================================
   group('Tier 1: Feature Coverage — Authentication, Branding & Dispatch Core', () {
-    test('T1.1: Google Sign-In config and explicit demo role fallback work cleanly', () async {
+    test('T1.1: Google Sign-In config is valid and unauthenticated mutations fail closed', () async {
       expect(AppConfig.isGoogleAuthConfigured, equals(AppConfig.isConfigured));
       expect(AppConfig.oauthRedirectUrl, equals('io.supabase.roadix://login-callback'));
 
-      // Verify explicit demo-role helper initializes safely
       final service = SupabaseService();
-      final motoristResponse = await service.signInWithGoogleFallback(role: 'motorist');
-      expect(motoristResponse, isNotNull);
-
-      final mechanicResponse = await service.signInWithGoogleFallback(role: 'mechanic');
-      expect(mechanicResponse, isNotNull);
-      await service.signOut();
+      expect(service.isAuthenticated, isFalse);
+      await expectLater(
+        () => service.createServiceRequest(
+          breakdownLat: 23.8759,
+          breakdownLng: 90.3795,
+          breakdownAddress: 'Uttara, Dhaka',
+          vehicleType: 'Passenger Car',
+          licensePlate: 'DHAKA-METRO-GA-11',
+          faultType: 'Flat Tire',
+        ),
+        throwsA(isA<StateError>()),
+      );
     });
 
     testWidgets('T1.2: LoginScreen displays Google Sign-In button with BrandLogo and handles fallback',

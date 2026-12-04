@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/services/geocoding_service.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/widgets/dispatch_radar_view.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/core/services/geocoding_service.dart';
 import 'package:roadix_mobile/src/core/utils/geometry_utils.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
@@ -243,45 +243,40 @@ void main() {
       expect(eta, equals(90));
     });
 
-    testWidgets('T2.2.3: Radar search radius expands from 5.0 km to 10.0 km and caps at 15.0 km ceiling at Offered phase',
+    testWidgets('T2.2.3: DispatchRadarCanvas renders 5, 10, and 15 KM concentric rings without overflow at 320px width',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        value: 0.25,
+      );
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const DispatchScreen(
-            selectedFault: 'Engine Trouble',
-            vehicleType: 'Passenger Car',
-            licensePlate: 'Dhaka Metro GA-11-2034',
-            symptoms: ['Engine stalled'],
-            isHighPriority: false,
+          Scaffold(
+            body: Center(
+              child: DispatchRadarCanvas(
+                sonarAnimation: controller,
+                searchRadiusKm: 15.0,
+              ),
+            ),
           ),
+          physicalSize: const Size(320, 640),
+          tester: tester,
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
-      // Initial search radius at T=0s
-      expect(find.textContaining('within 5.0 km'), findsOneWidget);
-
-      // Advance by 2 seconds: expands to 10.0 km
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('within 10.0 km'), findsOneWidget);
-
-      // Advance by 2 seconds (T=4s): reaches 15.0 km ceiling and transitions to Offered phase
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('Uttara 24/7 Motors'), findsWidgets);
-      expect(find.textContaining('Expiring'), findsOneWidget);
+      expect(find.text('5 KM'), findsOneWidget);
+      expect(find.text('10 KM'), findsOneWidget);
+      expect(find.text('15 KM'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T2.2.4: Technician status progression handles sequential transitions across Assigned, En Route, and Arrived',
+    testWidgets('T2.2.4: DispatchScreen Go Back and Retry Search controls render safely under unauthenticated state',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const DispatchScreen(
@@ -296,27 +291,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Advance to Offered stage
-      await tester.pump(const Duration(seconds: 4));
-
-      // Simulate mechanic acceptance
-      final acceptBtn = find.text('Accept Offer (Simulate Mechanic)');
-      expect(acceptBtn, findsOneWidget);
-      await tester.tap(acceptBtn);
-      await tester.pump();
-
-      // 1. Stage: Assigned
-      expect(find.text('STATUS: ASSIGNED'), findsOneWidget);
-
-      // 2. Advance 4s: Stage: En Route
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: EN_ROUTE'), findsOneWidget);
-
-      // 3. Advance 4s: Stage: Arrived
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: ARRIVED'), findsOneWidget);
-
-      // Verify no exceptions occurred during rapid state changes
+      expect(find.text('Dispatch Request Error'), findsOneWidget);
+      expect(find.text('Retry Search'), findsOneWidget);
+      expect(find.text('Go Back'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await E2ETestHarness.cleanUp(tester);

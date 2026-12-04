@@ -1,35 +1,42 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
 
-/// Provides the active Supabase client instance
+/// Provides the active Supabase client instance.
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
   return Supabase.instance.client;
 });
 
-/// Provides the Supabase auth client (GoTrueClient)
+/// Provides the Supabase auth client.
 final supabaseAuthProvider = Provider<GoTrueClient>((ref) {
   return ref.watch(supabaseClientProvider).auth;
 });
 
-/// Stream of authentication state changes
+/// Stream of authentication state changes.
 final authStateChangesProvider = StreamProvider<AuthState>((ref) {
   return ref.watch(supabaseAuthProvider).onAuthStateChange;
 });
 
-/// Current authenticated user (if any)
+/// Current authenticated user (reactive).
 final currentUserProvider = Provider<User?>((ref) {
-  // Watch auth state changes to update current user reactively
   ref.watch(authStateChangesProvider);
   return ref.watch(supabaseAuthProvider).currentUser;
 });
 
-/// Current session (if any)
+/// Current session (reactive).
 final currentSessionProvider = Provider<Session?>((ref) {
   ref.watch(authStateChangesProvider);
   return ref.watch(supabaseAuthProvider).currentSession;
 });
 
-/// Helper boolean to check if user is signed in
+/// True only when a genuine authenticated Supabase session exists.
 final isAuthenticatedProvider = Provider<bool>((ref) {
   return ref.watch(currentUserProvider) != null;
+});
+
+/// Server-verified role provider (`profiles.role`). Never trusts `user_metadata`.
+final userRoleProvider = FutureProvider<String?>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return null;
+  return SupabaseService().getUserRole();
 });

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/services/geocoding_service.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/widgets/dispatch_radar_view.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/core/services/geocoding_service.dart';
 import 'package:roadix_mobile/src/core/utils/geometry_utils.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
@@ -201,11 +201,8 @@ void main() {
       expect(etaZero, contains('away'));
     });
 
-    testWidgets('T1.2.4: DispatchScreen transitions across live tracking rescue phases and updates status UI',
+    testWidgets('T1.2.4: DispatchScreen fails closed without demo bypasses when unauthenticated',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const DispatchScreen(
@@ -220,69 +217,39 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // 1. Initial Searching Phase: verify beacon UI
-      expect(find.textContaining('Broadcasting Breakdown Beacon'), findsOneWidget);
-
-      // 2. Advance by 4 seconds into Offered Phase
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.textContaining('remaining • Expiring'), findsOneWidget);
-      expect(find.textContaining('Uttara 24/7 Motors'), findsWidgets);
-
-      // 3. Simulate Mechanic Acceptance -> transitions to Assigned Phase
-      final acceptBtn = find.text('Accept Offer (Simulate Mechanic)');
-      expect(acceptBtn, findsOneWidget);
-      await tester.tap(acceptBtn);
-      await tester.pump();
-
-      expect(find.text('STATUS: ASSIGNED'), findsOneWidget);
-      expect(find.textContaining('Technician has accepted your offer'), findsWidgets);
-
-      // 4. Advance 4 seconds: status progresses to En Route
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: EN_ROUTE'), findsOneWidget);
-      expect(find.textContaining('Technician is en route'), findsWidgets);
-
-      // 5. Advance 4 seconds: status progresses to Arrived
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: ARRIVED'), findsOneWidget);
-      expect(find.textContaining('Technician has arrived'), findsWidgets);
+      expect(find.text('Dispatch Request Error'), findsOneWidget);
+      expect(find.text('Retry Search'), findsOneWidget);
+      expect(find.text('Accept Offer (Simulate Mechanic)'), findsNothing);
+      expect(find.text('Run Interactive Demo Simulation'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T1.2.5: DispatchScreen radar search expands radius from 5.0 km to 10.0 km',
+    testWidgets('T1.2.5: DispatchRadarCanvas renders 5, 10, and 15 KM concentric search rings cleanly',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        value: 0.5,
+      );
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const DispatchScreen(
-            selectedFault: 'Engine Overheating',
-            vehicleType: 'Sedan',
-            licensePlate: 'Dhaka Metro GA-11-2034',
-            symptoms: ['Overheating engine'],
-            isHighPriority: false,
+          Scaffold(
+            body: Center(
+              child: DispatchRadarCanvas(
+                sonarAnimation: controller,
+                searchRadiusKm: 10.0,
+              ),
+            ),
           ),
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
-      // Initial radius: 5.0 km
-      expect(
-        find.textContaining('within 5.0 km'),
-        findsOneWidget,
-        reason: 'Initial search radius must start at 5.0 km',
-      );
-
-      // Advance by 2 seconds: radius expands dynamically to 10.0 km
-      await tester.pump(const Duration(seconds: 2));
-      expect(
-        find.textContaining('within 10.0 km'),
-        findsOneWidget,
-        reason: 'Search radius must dynamically expand to 10.0 km after first search interval',
-      );
+      expect(find.text('5 KM'), findsOneWidget);
+      expect(find.text('10 KM'), findsOneWidget);
+      expect(find.text('15 KM'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

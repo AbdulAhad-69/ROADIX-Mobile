@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
-import 'package:roadix_mobile/src/core/errors/failure.dart';
-import 'package:roadix_mobile/src/core/errors/result.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
+import 'package:roadix_mobile/src/core/errors/error_formatter.dart'
+    as app_errors;
 import 'package:roadix_mobile/src/features/emergency_triage/application/triage_controller.dart';
 import 'package:roadix_mobile/src/features/emergency_triage/domain/models/triage_state.dart';
 
@@ -23,53 +23,24 @@ void main() {
     });
   });
 
-  group('Result and Failure Monad Unit Tests', () {
-    test('Success branch correctly extracts data and maps values', () {
-      const Result<int> result = Result.success(42);
-      expect(result.isSuccess, isTrue);
-      expect(result.isError, isFalse);
-      expect(result.dataOrNull, equals(42));
-      expect(result.failureOrNull, isNull);
-
-      final mapped = result.map((value) => 'Value: $value');
-      expect(mapped.dataOrNull, equals('Value: 42'));
-
-      final value = result.when(
-        success: (d) => d * 2,
-        error: (_) => 0,
+  group('ErrorFormatter Unit Tests', () {
+    test('Formats Exceptions and StateErrors cleanly without internal prefixes', () {
+      expect(
+        app_errors.ErrorFormatter.format(Exception('Network timeout')),
+        equals('Network timeout'),
       );
-      expect(value, equals(84));
+      expect(
+        app_errors.ErrorFormatter.format(
+            StateError('Authentication required to dispatch.')),
+        equals('Authentication required to dispatch.'),
+      );
     });
 
-    test('Error branch correctly retains Failure type and propagates', () {
-      const Failure failure = NetworkFailure('No internet connection');
-      const Result<int> result = Result.error(failure);
-
-      expect(result.isSuccess, isFalse);
-      expect(result.isError, isTrue);
-      expect(result.dataOrNull, isNull);
-      expect(result.failureOrNull, equals(failure));
-
-      final mapped = result.map((value) => 'Value: $value');
-      expect(mapped.isError, isTrue);
-      expect(mapped.failureOrNull, equals(failure));
-
-      final value = result.when(
-        success: (d) => d * 2,
-        error: (f) => -1,
+    test('Maps SocketException / HTTP connectivity errors to friendly message', () {
+      final msg = app_errors.ErrorFormatter.format(
+        Exception('SocketException: Failed host lookup'),
       );
-      expect(value, equals(-1));
-    });
-
-    test('FlatMap chaining propagates values correctly', () {
-      const Result<int> initial = Result.success(10);
-      final chained = initial.flatMap((val) => Result.success(val * 3));
-      expect(chained.dataOrNull, equals(30));
-
-      const Result<int> failed = Result.error(ServerFailure('Down'));
-      final chainFail = failed.flatMap((val) => Result.success(val * 3));
-      expect(chainFail.isError, isTrue);
-      expect(chainFail.failureOrNull?.message, equals('Down'));
+      expect(msg.toLowerCase(), contains('network'));
     });
   });
 

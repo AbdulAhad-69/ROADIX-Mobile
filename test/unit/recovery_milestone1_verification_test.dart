@@ -3,12 +3,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/services/geocoding_service.dart';
-import 'package:roadix_mobile/src/core/router/app_router.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
-import 'package:roadix_mobile/widgets/roadix_avatar.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/core/services/geocoding_service.dart';
+import 'package:roadix_mobile/src/app/router/app_routes.dart';
+import 'package:roadix_mobile/src/app/router/route_guards.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/roadix_avatar.dart';
 import '../e2e/helpers/test_app_harness.dart';
 
 void main() {
@@ -38,13 +39,14 @@ void main() {
         ),
         isNull,
       );
+      // Signed-out users are blocked from protected routes including /sos
       expect(
         computeAuthRedirect(
           currentPath: AppRoutes.sos,
           isSignedIn: false,
           userRole: null,
         ),
-        isNull,
+        equals(AppRoutes.login),
       );
       expect(
         computeAuthRedirect(

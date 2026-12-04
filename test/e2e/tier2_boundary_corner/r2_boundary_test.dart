@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 

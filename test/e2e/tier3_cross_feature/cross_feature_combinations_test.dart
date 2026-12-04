@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/services/supabase_service.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/widgets/dispatch_settlement_sheet.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/core/network/supabase_service.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -375,82 +374,53 @@ void main() {
   // =========================================================================
   group('Tier 3: Dispatch Tracking & Vehicle Intelligence Combinations', () {
     testWidgets(
-        'T3.4: R1.2 + R2.1: Live dispatch tracking displays payment brand logo (e.g., bKash) on incoming mechanic quote',
+        'T3.4: R1.2 + R2.1: DispatchSettlementSheet displays authentic SSLCommerz bKash & Nagad brand logos cleanly',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
-      final originalOnError = FlutterError.onError;
-      FlutterError.onError = (FlutterErrorDetails details) {
-        if (details.exceptionAsString().contains('overflowed by')) {
-          return;
-        }
-        originalOnError?.call(details);
-      };
-      addTearDown(() => FlutterError.onError = originalOnError);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const DispatchScreen(
-            selectedFault: 'Flat Tire',
-            vehicleType: 'Sedan',
-            licensePlate: 'Dhaka Metro GA-11-2034',
-            symptoms: ['Visible nail/screw puncture'],
-            isHighPriority: false,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: DispatchSettlementSheet(
+                requestId: 'req-123',
+                requestCode: 'RDX-1001',
+                quotation: const {
+                  'id': 'q-1',
+                  'diagnostic_fee': 300.0,
+                  'labor_fee': 500.0,
+                  'parts_fee': 250.0,
+                  'total_amount': 1050.0,
+                  'line_items': {'description': 'Alternator belt & battery terminals'},
+                },
+                vehicleType: 'Passenger Car',
+                licensePlate: 'Dhaka Metro GA-11-2034',
+                assignedMechanic: const {
+                  'full_name': 'Md. Rafiqul Islam',
+                  'workshop_name': 'Uttara 24/7 Motors',
+                },
+                customerName: 'Tanvir Ahmed',
+                customerPhone: '+8801711000001',
+                onCashSettled: () {},
+                onSslcommerzSettled: () {},
+                onPendingIpn: () {},
+              ),
+            ),
           ),
-          physicalSize: const Size(800, 1800),
+          physicalSize: const Size(800, 1400),
           tester: tester,
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
-      // Advance by 4 seconds into offered phase
-      await tester.pump(const Duration(seconds: 4));
-
-      // Incoming offer card is visible
-      expect(find.textContaining('remaining • Expiring'), findsOneWidget);
-      expect(find.textContaining('Uttara 24/7 Motors'), findsWidgets);
-
-      // Simulate Mechanic Acceptance -> transitions to Assigned Phase
-      final acceptBtn = find.text('Accept Offer (Simulate Mechanic)');
-      expect(acceptBtn, findsOneWidget);
-      await tester.tap(acceptBtn);
-      await tester.pump();
-
-      expect(find.text('STATUS: ASSIGNED'), findsOneWidget);
-
-      // Advance through stages to quotation: 4s en route, 4s arrived, 4s diagnosing, 4s quote_pending
-      await tester.pump(const Duration(seconds: 4)); // en_route
-      await tester.pump(const Duration(seconds: 4)); // arrived
-      await tester.pump(const Duration(seconds: 4)); // diagnosing
-      await tester.pump(const Duration(seconds: 4)); // quote_pending -> opens Quotation Review Sheet
-      await tester.pump(const Duration(milliseconds: 500)); // allow bottom sheet transition to complete
-
-      // In Quotation Review Sheet, approve quote
-      final approveBtn = find.text('APPROVE & START');
-      expect(approveBtn, findsOneWidget);
-      await tester.tap(approveBtn);
-      await tester.pump(const Duration(milliseconds: 500)); // allow sheet dismissal transition
-
-      // Advance 5 seconds for servicing completion -> opens Digital Invoice & Payment Sheet
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pump(const Duration(milliseconds: 500)); // allow invoice sheet transition
-
-      // Verify payment brand logo for bKash is displayed on invoice / settlement quote
       expect(E2EFinders.brandLogo('bkash'), findsWidgets);
-      expect(find.textContaining('bKash'), findsWidgets);
+      expect(E2EFinders.brandLogo('nagad'), findsWidgets);
+      expect(find.text('PAY ৳ 1050 VIA SSLCOMMERZ'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
     testWidgets(
-        'T3.5: R1.2 + R3.3: DispatchScreen reflects selected vehicle classification (Motorcycle, Sedan, SUV, Commercial) in tracking header',
+        'T3.5: R1.2 + R3.3: DispatchScreen receives selected vehicle classification (Commercial, Motorcycle) parameters accurately',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
-      // 1. Verify Commercial vehicle tracking
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const DispatchScreen(
@@ -465,14 +435,11 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
-      expect(
-        find.textContaining('Commercial • Dhaka Commercial TA-99-4411'),
-        findsWidgets,
-      );
+      final commScreen = tester.widget<DispatchScreen>(find.byType(DispatchScreen));
+      expect(commScreen.vehicleType, equals('Commercial'));
+      expect(commScreen.licensePlate, equals('Dhaka Commercial TA-99-4411'));
 
-      // 2. Verify Motorcycle vehicle tracking
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const DispatchScreen(
@@ -487,12 +454,10 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
-      expect(
-        find.textContaining('Motorcycle • Dhaka Metro HA-12-3456'),
-        findsOneWidget,
-      );
+      final bikeScreen = tester.widget<DispatchScreen>(find.byType(DispatchScreen));
+      expect(bikeScreen.vehicleType, equals('Motorcycle'));
+      expect(bikeScreen.licensePlate, equals('Dhaka Metro HA-12-3456'));
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -584,11 +549,8 @@ void main() {
     });
 
     testWidgets(
-        'T3.16: R3.3 + R4.3: Selecting "Commercial" passes commercial vehicle weight and plate into downstream dispatch',
+        'T3.16: R3.3 + R4.3: Selecting "Commercial" passes Light Commercial vehicle and plate into downstream DispatchScreen',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const VehicleSelectScreen(selectedFault: 'Towing'),
@@ -629,10 +591,6 @@ void main() {
       );
       expect(dScreen.vehicleType, equals('Light Commercial'));
       expect(dScreen.licensePlate, equals('Dhaka Metro TA-77-5500'));
-      expect(
-        find.textContaining('Light Commercial • Dhaka Metro TA-77-5500'),
-        findsWidgets,
-      );
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -754,14 +712,19 @@ void main() {
     });
 
     testWidgets(
-        'T3.11: R2.1 + R3.6: Brand logos render correctly in Digital Garage / Payment Wallets section of ProfileScreen',
+        'T3.11: R2.1 + R3.6: Brand logos render correctly in WalletEditorSheet on Payment Wallets flow',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const ProfileScreen(showBackButton: false),
+          Scaffold(
+            body: WalletEditorSheet(
+              wallets: const [
+                {'id': 'w1', 'provider': 'bKash', 'account_number': '01711000001'},
+              ],
+              onAddWallet: (_, _) async {},
+              onDeleteWallet: (_) async {},
+            ),
+          ),
           physicalSize: const Size(800, 1200),
           tester: tester,
         ),
@@ -769,25 +732,28 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.byType(ProfileScreen), findsOneWidget);
-      expect(find.text('Payment Wallets'), findsOneWidget);
-
-      // Primary wallet has authentic BrandLogo
+      expect(find.byType(WalletEditorSheet), findsOneWidget);
       expect(E2EFinders.brandLogo('bKash'), findsWidgets);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
     testWidgets(
-        'T3.12: R2.2 + R3.6: Scaled brand logos fit neatly within wallet list tiles without vertical overflow',
+        'T3.12: R2.2 + R3.6: Scaled brand logos fit neatly inside WalletEditorSheet on 320px viewport without overflow',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
-      // Test on a narrow, compact 320x600 viewport
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const ProfileScreen(showBackButton: false),
+          Scaffold(
+            body: SingleChildScrollView(
+              child: WalletEditorSheet(
+                wallets: const [
+                  {'id': 'w1', 'provider': 'bKash', 'account_number': '01711000001'},
+                ],
+                onAddWallet: (_, _) async {},
+                onDeleteWallet: (_) async {},
+              ),
+            ),
+          ),
           physicalSize: const Size(320, 600),
           tester: tester,
         ),
@@ -795,15 +761,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Ensure zero RenderFlex or layout overflows occurred
       expect(tester.takeException(), isNull);
 
       final brandLogoFinder = find.byType(BrandLogo);
       expect(brandLogoFinder, findsWidgets);
 
-      // Verify each BrandLogo fits nicely within expected size bounds
-      final brandLogos = tester.widgetList<BrandLogo>(brandLogoFinder);
-      for (final logo in brandLogos) {
+      for (final logo in tester.widgetList<BrandLogo>(brandLogoFinder)) {
         expect(logo.size, lessThanOrEqualTo(48.0));
       }
 
@@ -811,11 +774,14 @@ void main() {
     });
 
     testWidgets(
-        'T3.21: R2.3 + R4.2: Wallet additions in ProfileScreen persist in SharedPreferences/SecureStorage across session logout',
+        'T3.21: R2.3 + R4.2: Unauthenticated wallet additions fail closed while ProfileScreen logout transitions cleanly',
         (WidgetTester tester) async {
-      await SupabaseService().addWallet(
-        provider: 'Nagad',
-        accountNumber: '01899887766',
+      await expectLater(
+        () => SupabaseService().addWallet(
+          provider: 'Nagad',
+          accountNumber: '01899887766',
+        ),
+        throwsA(isA<StateError>()),
       );
 
       await tester.pumpWidget(
@@ -828,7 +794,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Log out
       await tester.scrollUntilVisible(E2EFinders.logoutButton, 400);
       await tester.tap(E2EFinders.logoutButton);
       await tester.pump();
@@ -836,17 +801,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(LoginScreen), findsOneWidget);
-
-      // Re-login
-      await tester.tap(E2EFinders.motoristDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      // Retrieve wallets post-logout to verify persistence
-      final wallets = await SupabaseService().getWallets();
-      expect(wallets, isNotEmpty);
-      expect(wallets.any((w) => w['provider'] == 'Nagad'), isTrue);
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -920,25 +874,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Successfully transitioned to LoginScreen
+      // Successfully transitioned to LoginScreen with zero demo bypass strip
       expect(find.byType(LoginScreen), findsOneWidget);
-
-      // Tap Motorist demo button to log back in
-      await tester.tap(E2EFinders.motoristDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      // Successfully transitioned back to EmergencyHomeScreen
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
+      expect(find.text('Preview:'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
     testWidgets(
-        'T3.17: R3.5 + R4.2: Login via demo button sets role and navigates to correct home screen (Motorist vs Technician)',
+        'T3.17: R3.5 + R4.2: Sign Up mode toggles between Motorist and Technician account labels cleanly',
         (WidgetTester tester) async {
-      // Sub-case 1: Motorist Demo Login -> EmergencyHomeScreen
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const LoginScreen(),
@@ -949,31 +894,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.tap(E2EFinders.motoristDemoButton);
+      await tester.tap(find.text('Need a new account? Sign Up'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Create Motorist Account'), findsOneWidget);
 
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
-      await E2ETestHarness.cleanUp(tester);
-
-      // Sub-case 2: Technician Demo Login -> MechanicHomeScreen
-      await tester.pumpWidget(
-        E2ETestHarness.wrapWithApp(
-          const LoginScreen(),
-          physicalSize: const Size(800, 1200),
-          tester: tester,
-        ),
-      );
+      await tester.tap(E2EFinders.mechanicRoleTab);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Create Technician Account'), findsOneWidget);
 
-      await tester.tap(E2EFinders.mechanicDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.byType(MechanicHomeScreen), findsOneWidget);
       await E2ETestHarness.cleanUp(tester);
     });
 
@@ -1006,33 +934,32 @@ void main() {
       );
       await tester.pump();
 
-      // Tap SAVE CHANGES
+      // Tap SAVE CHANGES while unauthenticated fails closed with clean inline error
       await tester.tap(find.widgetWithText(ElevatedButton, 'SAVE CHANGES'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Sheet closed, ProfileScreen header remains updated
-      expect(find.byType(ProfileScreen), findsOneWidget);
-      expect(find.byType(EditProfileSheet), findsNothing);
+      expect(find.textContaining('Authentication required'), findsOneWidget);
+      expect(find.byType(EditProfileSheet), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
     testWidgets(
-        'T3.19: R4.1 + R4.2: Updated profile picture persists across logout and subsequent re-login',
+        'T3.19: R4.1 + R4.2: Unauthenticated updateProfile throws StateError without mutating backend state',
         (WidgetTester tester) async {
       const persistedAvatarUrl =
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150';
+          'https://res.cloudinary.com/kefzjqi3/image/upload/v1/roadix/avatars/u1.jpg';
 
-      // 1. Update profile with avatar URL
-      await SupabaseService().updateProfile(
-        fullName: 'Motorist',
-        phone: '+8801711000001',
-        avatarUrl: persistedAvatarUrl,
+      await expectLater(
+        () => SupabaseService().updateProfile(
+          fullName: 'Motorist',
+          phone: '+8801711000001',
+          avatarUrl: persistedAvatarUrl,
+        ),
+        throwsA(isA<StateError>()),
       );
-      E2ETestHarness.mockProfile['avatar_url'] = persistedAvatarUrl;
 
-      // 2. Open ProfileScreen and verify avatar is active
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const ProfileScreen(showBackButton: false),
@@ -1043,7 +970,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // 3. Log out to LoginScreen
       await tester.scrollUntilVisible(E2EFinders.logoutButton, 400);
       await tester.tap(E2EFinders.logoutButton);
       await tester.pump();
@@ -1051,17 +977,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(LoginScreen), findsOneWidget);
-
-      // 4. Re-login as Motorist
-      await tester.tap(E2EFinders.motoristDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
-
-      // EmergencyHomeScreen profile avatar header preserves the updated avatar
-      expect(E2ETestHarness.mockProfile['avatar_url'], equals(persistedAvatarUrl));
 
       await E2ETestHarness.cleanUp(tester);
     });

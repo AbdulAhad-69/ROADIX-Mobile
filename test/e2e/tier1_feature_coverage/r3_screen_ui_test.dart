@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/theme/app_colors.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/app/theme/app_colors.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -710,7 +709,7 @@ void main() {
       }
     });
 
-    testWidgets('T1.12.5: Non-blocking demo login buttons for Motorist and Technician are present',
+    testWidgets('T1.12.5: Production LoginScreen exposes real auth actions and zero demo bypass buttons',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -721,9 +720,12 @@ void main() {
       );
       await tester.pump();
 
-      expect(E2EFinders.motoristDemoButton, findsOneWidget);
-      expect(E2EFinders.mechanicDemoButton, findsOneWidget);
-      expect(find.text('Guest SOS'), findsWidgets);
+      expect(E2EFinders.guestAccessButton, findsOneWidget);
+      expect(E2EFinders.googleSignInButton, findsOneWidget);
+      expect(find.text('Sign In with Email'), findsOneWidget);
+      expect(find.text('Preview:'), findsNothing);
+      expect(find.byKey(const Key('demo_motorist_btn')), findsNothing);
+      expect(find.byKey(const Key('demo_technician_btn')), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -827,11 +829,8 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T1.13.5: Technician Console mode switcher card is displayed with navigation cue',
+    testWidgets('T1.13.5: Motorist ProfileScreen does not expose Technician Console switcher',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'mechanic');
-      addTearDown(DemoSession.clear);
-
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const ProfileScreen(),
@@ -842,7 +841,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Technician Console'), findsOneWidget);
+      expect(find.text('Technician Console'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });

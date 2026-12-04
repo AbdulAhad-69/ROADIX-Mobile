@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -712,7 +711,7 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T2.12.4: Demo login buttons for Motorist and Technician bypass credential barriers and navigate to appropriate homes',
+    testWidgets('T2.12.4: Empty email and password submission displays validation error cleanly',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -723,32 +722,10 @@ void main() {
       );
       await tester.pump();
 
-      // 1. Motorist demo button
-      expect(E2EFinders.motoristDemoButton, findsOneWidget);
-      await tester.tap(E2EFinders.motoristDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
-
-      await E2ETestHarness.cleanUp(tester);
-
-      // 2. Technician demo button
-      await tester.pumpWidget(
-        E2ETestHarness.wrapWithApp(
-          const LoginScreen(),
-          physicalSize: const Size(800, 1200),
-          tester: tester,
-        ),
-      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'SIGN IN'));
       await tester.pump();
 
-      expect(E2EFinders.mechanicDemoButton, findsOneWidget);
-      await tester.tap(E2EFinders.mechanicDemoButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(find.byType(MechanicHomeScreen), findsOneWidget);
+      expect(find.textContaining('valid email'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

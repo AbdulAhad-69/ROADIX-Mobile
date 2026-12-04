@@ -1,4 +1,4 @@
-import 'package:riverpod/riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/models/triage_state.dart';
 
 /// StateNotifier that preserves emergency triage inputs across the multi-step wizard.

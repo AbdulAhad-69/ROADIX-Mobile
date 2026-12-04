@@ -1,23 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show Directory;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/activity_screen.dart';
-import 'package:roadix_mobile/screens/sslcommerz_checkout_screen.dart';
-import 'package:roadix_mobile/services/cloudinary_service.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/services/invoice_pdf_service.dart';
-import 'package:roadix_mobile/services/notifications_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:roadix_mobile/src/features/activity/presentation/screens/activity_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/sslcommerz_checkout_screen.dart';
+import 'package:roadix_mobile/src/core/services/cloudinary_service.dart';
+import 'package:roadix_mobile/src/core/services/invoice_pdf_service.dart';
+import 'package:roadix_mobile/src/core/services/notifications_service.dart';
 import 'package:roadix_mobile/src/core/models/geo_point.dart';
-import 'package:roadix_mobile/widgets/notifications_bottom_sheet.dart';
-import 'package:roadix_mobile/widgets/roadix_map_view.dart';
-import 'package:roadix_mobile/widgets/roadix_pressable.dart';
-import 'package:roadix_mobile/widgets/search_bottom_sheet.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/widgets/notifications_bottom_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/roadix_map_view.dart';
+import 'package:roadix_mobile/src/shared/widgets/roadix_pressable.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/widgets/search_bottom_sheet.dart';
 import '../e2e/helpers/test_app_harness.dart';
 
-class _MockCloudinaryClient extends Fake implements HttpClient {
+class _MockCloudinaryClient extends http.BaseClient {
   final int statusCode;
   final String responseBody;
   String? capturedBody;
@@ -29,56 +29,14 @@ class _MockCloudinaryClient extends Fake implements HttpClient {
   });
 
   @override
-  Future<HttpClientRequest> postUrl(Uri url) async {
-    capturedUri = url;
-    return _MockCloudinaryRequest(this);
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
-class _MockCloudinaryRequest extends Fake implements HttpClientRequest {
-  final _MockCloudinaryClient _parent;
-  final List<int> _buffer = [];
-  final HttpHeaders _headers = _MockHeaders();
-
-  _MockCloudinaryRequest(this._parent);
-
-  @override
-  HttpHeaders get headers => _headers;
-
-  @override
-  set contentLength(int value) {}
-
-  @override
-  void add(List<int> data) => _buffer.addAll(data);
-
-  @override
-  Future<HttpClientResponse> close() async {
-    _parent.capturedBody = utf8.decode(_buffer, allowMalformed: true);
-    return _MockCloudinaryResponse(
-      _parent.statusCode,
-      _parent.responseBody,
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    capturedUri = request.url;
+    final bytes = await request.finalize().toBytes();
+    capturedBody = utf8.decode(bytes, allowMalformed: true);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode(responseBody)),
+      statusCode,
     );
-  }
-}
-
-class _MockHeaders extends Fake implements HttpHeaders {
-  @override
-  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
-}
-
-class _MockCloudinaryResponse extends Fake implements HttpClientResponse {
-  @override
-  final int statusCode;
-  final String _body;
-
-  _MockCloudinaryResponse(this.statusCode, this._body);
-
-  @override
-  Stream<S> transform<S>(StreamTransformer<List<int>, S> streamTransformer) {
-    return Stream<List<int>>.value(utf8.encode(_body)).transform(streamTransformer);
   }
 }
 
@@ -334,10 +292,7 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('ActivityScreen displays Download PDF Invoice CTA inside rescue receipt sheet', (tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
+    testWidgets('ActivityScreen displays honest empty state when unauthenticated (no fake history)', (tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
           const ActivityScreen(),
@@ -348,13 +303,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      final receiptBtn = find.text('View Receipt').first;
-      expect(receiptBtn, findsOneWidget);
-      await tester.tap(receiptBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.text('DOWNLOAD PDF INVOICE'), findsOneWidget);
+      expect(find.text('No past rescues yet'), findsOneWidget);
+      expect(find.text('Sample Data'), findsNothing);
       await E2ETestHarness.cleanUp(tester);
     });
   });

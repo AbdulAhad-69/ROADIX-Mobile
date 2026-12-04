@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
 
 /// Hermetic E2E Test Harness for ROADIX Mobile
 /// Intercepts native platform channels (Geolocator, SharedPreferences, UrlLauncher,
@@ -268,10 +268,12 @@ class E2ETestHarness {
       tester.view.physicalSize = physicalSize;
       tester.view.devicePixelRatio = 1.0;
     }
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      navigatorObservers: navigatorObserver != null ? [navigatorObserver] : [],
-      home: child,
+    return ProviderScope(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        navigatorObservers: navigatorObserver != null ? [navigatorObserver] : [],
+        home: child,
+      ),
     );
   }
 
@@ -298,7 +300,6 @@ class E2ETestHarness {
     _secureStorage.clear();
     launchedUrls.clear();
     _geocodingOverrides.clear();
-    DemoSession.clear();
     gpsQueryCount = 0;
     mockProfile = {
       'id': 'demo-motorist',

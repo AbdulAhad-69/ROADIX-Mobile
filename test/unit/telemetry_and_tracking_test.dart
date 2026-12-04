@@ -7,10 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/mechanic/presentation/screens/mechanic_home_screen.dart';
 import 'package:roadix_mobile/src/core/utils/geometry_utils.dart';
 
 class _MockMapLibrePlatform extends MapLibrePlatform {
@@ -575,7 +575,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('ROADIX Partner Workshop'), findsOneWidget);
+      expect(find.text('Mechanic Console'), findsOneWidget);
+      expect(find.text('Go to Sign In'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 60));

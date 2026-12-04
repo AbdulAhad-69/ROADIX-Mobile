@@ -3,20 +3,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/supabase_service.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/mechanic/presentation/screens/mechanic_home_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/core/network/supabase_service.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
 
 class MockMapLibrePlatform extends MapLibrePlatform {
   bool _viewCreated = false;
@@ -284,9 +285,11 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: EmergencyHomeScreen(),
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: EmergencyHomeScreen(),
+            ),
           ),
         ),
       );
@@ -343,7 +346,7 @@ void main() {
       await tester.pump(const Duration(seconds: 60));
     });
 
-    testWidgets('MechanicHomeScreen sign-out action is protected by try/finally', (tester) async {
+    testWidgets('MechanicHomeScreen unauthenticated view guards access cleanly and navigates to LoginScreen', (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -359,17 +362,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final iconBtnFinder = find.ancestor(of: find.byIcon(Icons.logout), matching: find.byType(IconButton));
-      expect(iconBtnFinder, findsOneWidget);
+      final signInBtn = find.widgetWithText(ElevatedButton, 'Go to Sign In');
+      expect(signInBtn, findsOneWidget);
 
-      await tester.tap(iconBtnFinder);
+      await tester.tap(signInBtn);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(LoginScreen), findsOneWidget);
 
-      // Flush Supabase Realtime pending disconnect timer (50s)
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 60));
     });
@@ -387,8 +388,9 @@ void main() {
       Map<String, dynamic>? returnedLocation;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
+        ProviderScope(
+          child: MaterialApp(
+            home: Builder(
             builder: (context) => Scaffold(
               body: Center(
                 child: ElevatedButton(
@@ -408,6 +410,7 @@ void main() {
                   child: const Text('Open Location Picker'),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -446,13 +449,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: LocationConfirmScreen(
-              selectedFault: 'Engine Overheat',
-              initialLat: 23.8759,
-              initialLng: 90.3795,
-              isSelectingLocationOnly: false,
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: LocationConfirmScreen(
+                selectedFault: 'Engine Overheat',
+                initialLat: 23.8759,
+                initialLng: 90.3795,
+                isSelectingLocationOnly: false,
+              ),
             ),
           ),
         ),
@@ -480,9 +485,11 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: EmergencyHomeScreen(),
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: EmergencyHomeScreen(),
+            ),
           ),
         ),
       );

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:test/test.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/widgets/vehicle_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/vehicle_editor_sheet.dart';
 
 void main() {
   group('Database Migration Structure Tests', () {

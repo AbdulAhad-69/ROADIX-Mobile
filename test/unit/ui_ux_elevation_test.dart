@@ -3,24 +3,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/splash_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/cloudinary_service.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
-import 'package:roadix_mobile/widgets/contact_editor_sheet.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
-import 'package:roadix_mobile/widgets/notifications_bottom_sheet.dart';
-import 'package:roadix_mobile/widgets/search_bottom_sheet.dart';
-import 'package:roadix_mobile/widgets/vehicle_editor_sheet.dart';
-import 'package:roadix_mobile/widgets/vehicle_illustration.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/mechanic/presentation/screens/mechanic_home_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/splash_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/core/services/cloudinary_service.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/contact_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/widgets/notifications_bottom_sheet.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/widgets/search_bottom_sheet.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/vehicle_editor_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/vehicle_illustration.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,7 +104,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('ROADIX Partner Workshop'), findsOneWidget);
+      expect(find.text('Mechanic Console'), findsOneWidget);
+      expect(find.text('Go to Sign In'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 60));

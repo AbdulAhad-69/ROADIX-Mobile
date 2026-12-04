@@ -1,17 +1,16 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/mechanic_home_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/services/supabase_service.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/mechanic/presentation/screens/mechanic_home_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/core/network/supabase_service.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -148,34 +147,21 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    test('T1.14.6: SupabaseService updateProfile blocks unauthenticated REST writes and persists avatarUrl in Demo Mode', () async {
-      addTearDown(DemoSession.clear);
-      const newAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+    test('T1.14.6: SupabaseService updateProfile blocks unauthenticated REST writes by throwing StateError', () async {
+      const newAvatar = 'https://res.cloudinary.com/kefzjqi3/image/upload/v1/roadix/avatars/u1.jpg';
       const newName = 'Asif Mahmud';
       const newPhone = '+8801799887766';
 
-      // 1. Signed-out safety: no unauthorized REST write to hardcoded demo-motorist
       E2ETestHarness.lastRestPayload = null;
-      await SupabaseService().updateProfile(
-        fullName: newName,
-        phone: newPhone,
-        avatarUrl: newAvatar,
+      await expectLater(
+        () => SupabaseService().updateProfile(
+          fullName: newName,
+          phone: newPhone,
+          avatarUrl: newAvatar,
+        ),
+        throwsA(isA<StateError>()),
       );
       expect(E2ETestHarness.lastRestPayload, isNull);
-
-      // 2. Demo mode update reflects immediately via getProfile()
-      DemoSession.startDemo(demoRole: 'motorist');
-      await SupabaseService().updateProfile(
-        fullName: newName,
-        phone: newPhone,
-        avatarUrl: newAvatar,
-      );
-
-      final updatedProfile = await SupabaseService().getProfile();
-      expect(updatedProfile, isNotNull);
-      expect(updatedProfile!['avatar_url'], equals(newAvatar));
-      expect(updatedProfile['full_name'], equals(newName));
-      expect(updatedProfile['phone'], equals(newPhone));
     });
   });
 
@@ -183,7 +169,7 @@ void main() {
   // FEATURE 15: R4.2 Login/Logout Transitions (SRS §R4)
   // =========================================================================
   group('Feature 15: R4.2 Login/Logout Transitions (SRS §R4)', () {
-    testWidgets('T1.15.1: Motorist one-tap demo login navigates cleanly to EmergencyHomeScreen',
+    testWidgets('T1.15.1: LoginScreen toggles Sign Up mode and role selector between Motorist and Technician',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -194,33 +180,33 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Preview:'), findsOneWidget);
-
-      await tester.tap(E2EFinders.motoristDemoButton);
+      expect(find.text('Preview:'), findsNothing);
+      await tester.tap(find.text('Need a new account? Sign Up'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
+      expect(E2EFinders.motoristRoleTab, findsOneWidget);
+      expect(E2EFinders.mechanicRoleTab, findsOneWidget);
+      await tester.tap(E2EFinders.mechanicRoleTab);
+      await tester.pump();
+      expect(find.text('Create Technician Account'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T1.15.2: Technician one-tap demo login navigates cleanly to MechanicHomeScreen',
+    testWidgets('T1.15.2: MechanicHomeScreen fails closed with sign-in prompt when unauthenticated',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
-          const LoginScreen(),
+          const MechanicHomeScreen(),
           physicalSize: const Size(800, 1200),
           tester: tester,
         ),
       );
       await tester.pump();
-
-      await tester.tap(E2EFinders.mechanicDemoButton);
-      await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.byType(MechanicHomeScreen), findsOneWidget);
+      expect(find.text('Go to Sign In'), findsOneWidget);
+      expect(find.textContaining('SIMULATE ADMIN VERIFICATION'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -284,7 +270,7 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T1.15.5: Guest SOS quick action on LoginScreen opens guest dispatch sheet without credential gate',
+    testWidgets('T1.15.5: Guest Access quick action on LoginScreen opens Emergency Guest Dispatch modal',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -295,14 +281,14 @@ void main() {
       );
       await tester.pump();
 
-      final guestSosPill = E2EFinders.guestSosButton;
-      expect(guestSosPill, findsOneWidget);
+      final guestBtn = E2EFinders.guestAccessButton;
+      expect(guestBtn, findsOneWidget);
 
-      await tester.tap(guestSosPill);
+      await tester.tap(guestBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Guest SOS'), findsWidgets);
+      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

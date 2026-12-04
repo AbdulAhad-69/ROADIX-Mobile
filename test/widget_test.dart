@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/src/core/router/app_router.dart';
-import 'package:roadix_mobile/theme/app_colors.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/app/router/app_routes.dart';
+import 'package:roadix_mobile/src/app/theme/app_colors.dart';
 
 void main() {
   group('AppRouter Route Definition Smoke Tests', () {

@@ -1,19 +1,19 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/geocoding_service.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/core/services/geocoding_service.dart';
 import 'package:roadix_mobile/src/core/utils/geometry_utils.dart';
 import 'package:roadix_mobile/src/core/utils/phone_utils.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -138,7 +138,7 @@ void main() {
     });
 
     testWidgets(
-        'T5.1.4: Rapid multi-tap on Demo Login button navigates cleanly without duplicate pushReplacement crashes',
+        'T5.1.4: Rapid multi-tap on Guest Access button opens Emergency Guest Dispatch cleanly without crashes',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -150,18 +150,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final demoBtn = E2EFinders.motoristDemoButton;
-      expect(demoBtn, findsOneWidget);
+      final guestBtn = E2EFinders.guestAccessButton;
+      expect(guestBtn, findsOneWidget);
 
-      // Tap demo button 5 times rapidly
-      for (int i = 0; i < 5; i++) {
-        await tester.tap(demoBtn, warnIfMissed: false);
-      }
+      await tester.tap(guestBtn);
       await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
+      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

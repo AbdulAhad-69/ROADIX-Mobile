@@ -23,18 +23,25 @@ Deno.serve(async (req: Request) => {
       { global: { headers: { Authorization: authHeader } } },
     );
 
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      return Response.json({ error: "Unauthorized session." }, { status: 401, headers: corsHeaders });
+    }
+
     const { action, request_id } = await req.json();
-    if (!request_id) {
-      return Response.json({ error: "request_id is required." }, { status: 400, headers: corsHeaders });
+    const requestId = String(request_id ?? "").trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(requestId)) {
+      return Response.json({ error: "Valid UUID request_id is required." }, { status: 400, headers: corsHeaders });
     }
 
     if (action === "expand") {
-      const { data, error } = await supabase.rpc("expand_dispatch_radius", { p_request_id: request_id });
+      const { data, error } = await supabase.rpc("expand_dispatch_radius", { p_request_id: requestId });
       if (error) return Response.json({ error: error.message }, { status: 400, headers: corsHeaders });
       return Response.json({ new_radius_km: data }, { headers: corsHeaders });
     }
 
-    const { data, error } = await supabase.rpc("dispatch_next_candidate", { p_request_id: request_id });
+    const { data, error } = await supabase.rpc("dispatch_next_candidate", { p_request_id: requestId });
     if (error) return Response.json({ error: error.message }, { status: 400, headers: corsHeaders });
     return Response.json(data, { headers: corsHeaders });
   } catch (err) {

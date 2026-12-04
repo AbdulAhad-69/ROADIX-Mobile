@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/services/sslcommerz_service.dart';
-import 'package:roadix_mobile/src/core/config/app_config.dart';
+import 'package:roadix_mobile/src/core/services/sslcommerz_service.dart';
+import 'package:roadix_mobile/src/app/config/app_config.dart';
 
 void main() {
   group('Milestone 5: Itemized Quotation Fee Calculations & Structure', () {
@@ -173,15 +173,16 @@ void main() {
       expect(AppConfig.geoapifyApiKey, isA<String>());
     });
 
-    test('SSLCommerzService.initiateSession degrades cleanly to fallback without active session', () async {
+    test('SSLCommerzService.initiateSession fails closed without active session', () async {
       final result = await SSLCommerzService().initiateSession(
         requestId: '00000000-0000-0000-0000-000000000001',
         amount: 500.0,
         customerName: 'Test Motorist',
         customerPhone: '+8801711000001',
       );
-      expect(result.transactionId, startsWith('SSLCZ-SANDBOX-'));
-      expect(result.isSimulatedFallback, isTrue);
+      expect(result.transactionId, startsWith('SSLCZ-'));
+      expect(result.isSuccess, isFalse);
+      expect(result.errorMessage, isNotEmpty);
     });
 
     test('SSLCommerz session result handles successful gateway response', () {
@@ -199,18 +200,18 @@ void main() {
       expect(result.gatewayPageUrl, equals(gatewayUrl));
       expect(result.sessionKey, equals(sessionKey));
       expect(result.transactionId, equals(trxId));
-      expect(result.isSimulatedFallback, isFalse);
+      expect(result.errorMessage, isNull);
     });
 
-    test('SSLCommerz session result provides fallback for offline development', () {
+    test('SSLCommerz session result returns transparent failure when offline or misconfigured', () {
       const trxId = 'SSLCZ-SANDBOX-1732200000001';
-      final result = SSLCommerzSessionResult.fallback(
+      final result = SSLCommerzSessionResult.failure(
         transactionId: trxId,
         message: 'Could not connect to SSLCommerz Sandbox API.',
       );
 
       expect(result.isSuccess, isFalse);
-      expect(result.isSimulatedFallback, isTrue);
+      expect(result.gatewayPageUrl, isNull);
       expect(result.transactionId, equals(trxId));
       expect(result.errorMessage, contains('SSLCommerz Sandbox API'));
     });

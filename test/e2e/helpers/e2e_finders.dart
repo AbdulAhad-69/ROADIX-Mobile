@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/widgets/brand_logo.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/shared/widgets/brand_logo.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 
 /// Semantic Finder Library for ROADIX Mobile Requirement-Driven Tests
 class E2EFinders {
@@ -78,9 +78,7 @@ class E2EFinders {
       find.widgetWithText(OutlinedButton, 'Continue with Google');
   static Finder get motoristRoleTab => find.byKey(const Key('signup_role_motorist'));
   static Finder get mechanicRoleTab => find.byKey(const Key('signup_role_technician'));
-  static Finder get motoristDemoButton => find.byKey(const Key('demo_motorist_btn'));
-  static Finder get mechanicDemoButton => find.byKey(const Key('demo_technician_btn'));
-  static Finder get guestSosButton => find.byKey(const Key('demo_guest_btn'));
+  static Finder get guestAccessButton => find.byKey(const Key('guest_access_btn'));
 
   // Profile Screen
   static Finder get editProfileButton => find.byIcon(Icons.edit_outlined);

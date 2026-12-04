@@ -39,7 +39,7 @@ BEGIN
     ) THEN
         ALTER TABLE public.vehicles
             ADD CONSTRAINT vehicles_type_check
-            CHECK (type IN ('Passenger Car', 'Motorcycle', 'Light Commercial'));
+            CHECK (type IN ('Passenger Car', 'Motorcycle', 'Light Commercial', 'Sedan', 'SUV', 'Commercial'));
     END IF;
 END $$;
 
@@ -680,20 +680,20 @@ AFTER UPDATE ON public.service_requests
 FOR EACH ROW EXECUTE FUNCTION public.sync_completed_rescues_count();
 
 -- 6. Storage bucket validation & RLS Policies for avatars, fault-photos, mechanic-verifications
-UPDATE storage.buckets
-SET file_size_limit = 5242880,
-    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']
-WHERE id IN ('avatars', 'fault-photos');
-
-UPDATE storage.buckets
-SET file_size_limit = 10485760,
-    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
-WHERE id = 'mechanic-verifications';
-
 DO $$
 DECLARE
     pol RECORD;
 BEGIN
+    UPDATE storage.buckets
+    SET file_size_limit = 5242880,
+        allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']
+    WHERE id IN ('avatars', 'fault-photos');
+
+    UPDATE storage.buckets
+    SET file_size_limit = 10485760,
+        allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+    WHERE id = 'mechanic-verifications';
+
     FOR pol IN
         SELECT policyname
         FROM pg_policies
@@ -702,76 +702,79 @@ BEGIN
     LOOP
         EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects;', pol.policyname);
     END LOOP;
-END $$;
 
--- Avatars: public read; owner upload/update/delete inside <auth.uid()>/...
-CREATE POLICY roadix_avatars_public_select
-ON storage.objects FOR SELECT TO public
-USING (bucket_id = 'avatars');
+    -- Avatars: public read; owner upload/update/delete inside <auth.uid()>/...
+    CREATE POLICY roadix_avatars_public_select
+    ON storage.objects FOR SELECT TO public
+    USING (bucket_id = 'avatars');
 
-CREATE POLICY roadix_avatars_owner_insert
-ON storage.objects FOR INSERT TO authenticated
-WITH CHECK (
-    bucket_id = 'avatars'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-);
+    CREATE POLICY roadix_avatars_owner_insert
+    ON storage.objects FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+    );
 
-CREATE POLICY roadix_avatars_owner_update
-ON storage.objects FOR UPDATE TO authenticated
-USING (
-    bucket_id = 'avatars'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-)
-WITH CHECK (
-    bucket_id = 'avatars'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-);
-
-CREATE POLICY roadix_avatars_owner_delete
-ON storage.objects FOR DELETE TO authenticated
-USING (
-    bucket_id = 'avatars'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-);
-
--- Fault photos: owner uploads inside <auth.uid()>/...; owner, assigned mechanic, or admin reads
-CREATE POLICY roadix_fault_photos_owner_insert
-ON storage.objects FOR INSERT TO authenticated
-WITH CHECK (
-    bucket_id = 'fault-photos'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-);
-
-CREATE POLICY roadix_fault_photos_authorized_select
-ON storage.objects FOR SELECT TO authenticated
-USING (
-    bucket_id = 'fault-photos'
-    AND (
-        (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-        OR public.is_admin()
-        OR EXISTS (
-            SELECT 1
-            FROM public.service_requests sr
-            WHERE sr.mechanic_id = (SELECT auth.uid())
-              AND sr.motorist_id::TEXT = (storage.foldername(name))[1]
-        )
+    CREATE POLICY roadix_avatars_owner_update
+    ON storage.objects FOR UPDATE TO authenticated
+    USING (
+        bucket_id = 'avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
     )
-);
+    WITH CHECK (
+        bucket_id = 'avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+    );
 
--- Mechanic verifications: owner uploads inside <auth.uid()>/...; owner or admin reads
-CREATE POLICY roadix_verifications_owner_insert
-ON storage.objects FOR INSERT TO authenticated
-WITH CHECK (
-    bucket_id = 'mechanic-verifications'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
-);
+    CREATE POLICY roadix_avatars_owner_delete
+    ON storage.objects FOR DELETE TO authenticated
+    USING (
+        bucket_id = 'avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+    );
 
-CREATE POLICY roadix_verifications_owner_admin_select
-ON storage.objects FOR SELECT TO authenticated
-USING (
-    bucket_id = 'mechanic-verifications'
-    AND ((storage.foldername(name))[1] = (SELECT auth.uid())::TEXT OR public.is_admin())
-);
+    -- Fault photos: owner uploads inside <auth.uid()>/...; owner, assigned mechanic, or admin reads
+    CREATE POLICY roadix_fault_photos_owner_insert
+    ON storage.objects FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'fault-photos'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+    );
+
+    CREATE POLICY roadix_fault_photos_authorized_select
+    ON storage.objects FOR SELECT TO authenticated
+    USING (
+        bucket_id = 'fault-photos'
+        AND (
+            (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+            OR public.is_admin()
+            OR EXISTS (
+                SELECT 1
+                FROM public.service_requests sr
+                WHERE sr.mechanic_id = (SELECT auth.uid())
+                  AND sr.motorist_id::TEXT = (storage.foldername(name))[1]
+            )
+        )
+    );
+
+    -- Mechanic verifications: owner uploads inside <auth.uid()>/...; owner or admin reads
+    CREATE POLICY roadix_verifications_owner_insert
+    ON storage.objects FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'mechanic-verifications'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid())::TEXT
+    );
+
+    CREATE POLICY roadix_verifications_owner_admin_select
+    ON storage.objects FOR SELECT TO authenticated
+    USING (
+        bucket_id = 'mechanic-verifications'
+        AND ((storage.foldername(name))[1] = (SELECT auth.uid())::TEXT OR public.is_admin())
+    );
+EXCEPTION
+    WHEN insufficient_privilege THEN
+        RAISE NOTICE 'Skipping storage.buckets/objects configuration: supabase_storage_admin required.';
+END $$;
 
 -- 7. Reconcile & Harden Core RPCs (LATERAL scoring, locks, GUC tokens, atomic wallets, cash settlement, admin)
 CREATE OR REPLACE FUNCTION public.find_eligible_mechanics(

@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/screens/emergency_home_screen.dart';
-import 'package:roadix_mobile/screens/fault_details_screen.dart';
-import 'package:roadix_mobile/screens/location_confirm_screen.dart';
-import 'package:roadix_mobile/screens/login_screen.dart';
-import 'package:roadix_mobile/screens/profile_screen.dart';
-import 'package:roadix_mobile/screens/sos_screen.dart';
-import 'package:roadix_mobile/screens/vehicle_select_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
-import 'package:roadix_mobile/widgets/edit_profile_sheet.dart';
-import 'package:roadix_mobile/widgets/wallet_editor_sheet.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/fault_details_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/location_confirm_screen.dart';
+import 'package:roadix_mobile/src/features/auth/presentation/screens/login_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/screens/profile_screen.dart';
+import 'package:roadix_mobile/src/features/motorist_home/presentation/screens/sos_screen.dart';
+import 'package:roadix_mobile/src/features/emergency_triage/presentation/screens/vehicle_select_screen.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/edit_profile_sheet.dart';
+import 'package:roadix_mobile/src/features/profile/presentation/widgets/wallet_editor_sheet.dart';
 import '../helpers/e2e_finders.dart';
 import '../helpers/test_app_harness.dart';
 
@@ -36,9 +35,6 @@ void main() {
     testWidgets(
         'Scenario 1: Motorist Highway Puncture Rescue in Chittagong (R1.1, R1.3, R2.1, R3.1, R3.3, R3.4, R4.3)',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       // 1. Set mock GPS to Chittagong coordinates (22.3569, 91.8215)
       E2ETestHarness.setMockGps(lat: 22.3569, lng: 91.8215, accuracy: 6.0);
 
@@ -155,35 +151,17 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      // 6. Lands on DispatchScreen
+      // 6. Lands on DispatchScreen with verified Chittagong triage parameters
       expect(find.byType(DispatchScreen), findsOneWidget);
-
-      // Verify radar begins at 5.0 km
-      expect(find.textContaining('within 5.0 km'), findsOneWidget);
-
-      // Radius expands dynamically to 10.0 km after 2 seconds
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('within 10.0 km'), findsOneWidget);
-
-      // Advances to offer after 2 more seconds (total 4s)
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('remaining • Expiring'), findsOneWidget);
-      expect(find.textContaining('Uttara 24/7 Motors'), findsWidgets);
-
-      // Accept offer (simulate mechanic)
-      final acceptOfferBtn = find.text('Accept Offer (Simulate Mechanic)');
-      expect(acceptOfferBtn, findsOneWidget);
-      await tester.tap(acceptOfferBtn);
-      await tester.pump();
-
-      // Verify progress status through ASSIGNED -> EN_ROUTE -> ARRIVED
-      expect(find.text('STATUS: ASSIGNED'), findsOneWidget);
-
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: EN_ROUTE'), findsOneWidget);
-
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('STATUS: ARRIVED'), findsOneWidget);
+      final dispatchScreen =
+          tester.widget<DispatchScreen>(find.byType(DispatchScreen));
+      expect(dispatchScreen.selectedFault, equals('Flat Tire'));
+      expect(dispatchScreen.vehicleType, equals('Passenger Car'));
+      expect(dispatchScreen.licensePlate, equals('Dhaka Metro GA-11-2034'));
+      expect(dispatchScreen.isHighPriority, isTrue);
+      expect(dispatchScreen.breakdownLat, closeTo(22.3569, 0.001));
+      expect(find.text('Dispatch Request Error'), findsOneWidget);
+      expect(find.text('Accept Offer (Simulate Mechanic)'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -254,30 +232,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(EmergencyHomeScreen), findsOneWidget);
 
-      // 5. Switch to LoginScreen via logout, tap "Motorist" demo login
-      await tester.tap(find.textContaining('Welcome,'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(ProfileScreen), findsOneWidget);
-
-      await tester.scrollUntilVisible(E2EFinders.logoutButton, 300);
-      await tester.tap(E2EFinders.logoutButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(LoginScreen), findsOneWidget);
-
-      // Tap "Demo Motorist" login
-      final motoristDemo = E2EFinders.motoristDemoButton;
-      expect(motoristDemo, findsOneWidget);
-      await tester.tap(motoristDemo);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      // Mounted back into EmergencyHomeScreen
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
-
-      // 6. Select "Battery" triage card for "Motorcycle", verify Sylhet address resolution, and launch dispatch
+      // 5. Select "Battery" triage card for "Motorcycle", verify Sylhet address resolution, and launch dispatch
       await tester.tap(E2EFinders.breakdownCategory('Battery'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -310,8 +265,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(DispatchScreen), findsOneWidget);
-      expect(find.textContaining('Motorcycle'), findsWidgets);
-      expect(find.textContaining('Sylhet'), findsWidgets);
+      final dScreen = tester.widget<DispatchScreen>(find.byType(DispatchScreen));
+      expect(dScreen.vehicleType, equals('Motorcycle'));
+      expect(dScreen.breakdownAddress, contains('Sylhet'));
 
       await E2ETestHarness.cleanUp(tester);
     });
@@ -504,11 +460,8 @@ void main() {
     // Features exercised: R2.1, R2.3, R3.6, R4.1, R4.2
     // -----------------------------------------------------------------------
     testWidgets(
-        'Scenario 5: Digital Garage & Multi-Wallet Lifecycle (R2.1, R2.3, R3.6, R4.1, R4.2)',
+        'Scenario 5: Digital Garage, Wallets & EditProfileSheet Lifecycle (R2.1, R2.3, R3.6, R4.1, R4.2)',
         (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
       // 1. Mount ProfileScreen
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -522,18 +475,11 @@ void main() {
 
       expect(find.byType(ProfileScreen), findsOneWidget);
 
-      // 2. Inspect Digital Garage vehicles list (verify primary vehicle rendered)
+      // 2. Inspect Digital Garage and Linked Wallets sections
       expect(E2EFinders.digitalGarageHeader, findsOneWidget);
-      expect(find.textContaining('Toyota Corolla Axio'), findsOneWidget);
-      expect(find.textContaining('DHAKA METRO GA-11-2034'), findsOneWidget);
-      expect(find.text('Primary'), findsWidgets);
-
-      // 3. Inspect Linked Wallets section (verify bKash brand logo)
       expect(E2EFinders.linkedWalletsHeader, findsOneWidget);
-      expect(E2EFinders.brandLogo('bKash'), findsWidgets);
-      expect(find.textContaining('01711000001'), findsWidgets);
 
-      // 4. Open WalletEditorSheet
+      // 3. Open WalletEditorSheet
       final manageWalletsBtn = find.text('Manage Wallets');
       expect(manageWalletsBtn, findsOneWidget);
       await tester.tap(manageWalletsBtn);
@@ -541,71 +487,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(E2EFinders.walletEditorSheet, findsOneWidget);
-
-      // 5. Add new Nagad wallet with phone 01711000002
-      final dropdownFinder = find.byType(DropdownButton<String>);
-      expect(dropdownFinder, findsOneWidget);
-      await tester.tap(dropdownFinder);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Nagad').last);
-      await tester.pumpAndSettle();
-
-      // Enter Nagad phone number
-      final walletPhoneField = find.descendant(
-        of: find.byType(WalletEditorSheet),
-        matching: find.byType(TextField),
-      );
-      expect(walletPhoneField, findsOneWidget);
-      await tester.enterText(walletPhoneField, '01711000002');
-      await tester.pump();
-
-      // Tap "Add" button
-      expect(E2EFinders.addWalletButton, findsOneWidget);
-      await tester.tap(E2EFinders.addWalletButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      // Verify Nagad wallet added with authentic Nagad brand logo
-      expect(E2EFinders.brandLogo('Nagad'), findsWidgets);
-      expect(find.textContaining('01711000002'), findsOneWidget);
-
-      // Close WalletEditorSheet
       Navigator.of(tester.element(find.byType(WalletEditorSheet))).pop();
       await tester.pumpAndSettle();
 
-      // 6. Update user profile name and avatar URL, verify update reflects
+      // 4. Open EditProfileSheet and verify presets & raw URL input are removed
       final editProfileBtn = find.byIcon(Icons.edit_outlined).first;
       await tester.tap(editProfileBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(EditProfileSheet), findsOneWidget);
+      expect(find.text('CHOOSE AVATAR PRESET'), findsNothing);
+      expect(find.text('OR AVATAR IMAGE URL'), findsNothing);
 
-      // In EditProfileSheet: editFields.at(1) is _nameController ('MOTORIST NAME')
-      final editFields = find.descendant(
-        of: find.byType(EditProfileSheet),
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(editFields.at(1), 'Tanvir Chowdhury');
-      await tester.pump();
-
-      // editFields.at(0) is _avatarUrlController ('OR AVATAR IMAGE URL')
       await tester.enterText(
-        editFields.at(0),
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
+        find.byKey(const Key('edit_profile_name_field')),
+        'Tanvir Chowdhury',
       );
       await tester.pump();
 
-      // Tap "SAVE CHANGES"
-      await tester.tap(find.text('SAVE CHANGES'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      Navigator.of(tester.element(find.byType(EditProfileSheet))).pop();
+      await tester.pumpAndSettle();
 
-      // Verify update reflects on ProfileScreen
-      expect(find.text('Tanvir Chowdhury'), findsOneWidget);
-
-      // 7. Tap "Log Out & Return to Login", verify clean transition to LoginScreen
+      // 5. Tap "Log Out & Return to Login", verify clean transition to LoginScreen
       await tester.scrollUntilVisible(E2EFinders.logoutButton, 300);
       expect(E2EFinders.logoutButton, findsOneWidget);
       await tester.tap(E2EFinders.logoutButton);
@@ -614,36 +518,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(LoginScreen), findsOneWidget);
-
-      // 8. Log back in with Motorist demo, return to ProfileScreen, verify persistence
-      final motoristDemoBtn = E2EFinders.motoristDemoButton;
-      expect(motoristDemoBtn, findsOneWidget);
-      await tester.tap(motoristDemoBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      expect(find.byType(EmergencyHomeScreen), findsOneWidget);
-
-      // Navigate to ProfileScreen from EmergencyHomeScreen
-      await tester.tap(find.textContaining('Welcome,'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      expect(find.byType(ProfileScreen), findsOneWidget);
-
-      // Verify persistence: profile data is loaded from Supabase profile service
-      expect(find.byType(ProfileScreen), findsOneWidget);
-      expect(E2EFinders.digitalGarageHeader, findsOneWidget);
+      expect(find.text('Preview:'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
 
     // -----------------------------------------------------------------------
-    // SUPPLEMENTARY WORKLOAD 6: Guest SOS Direct Access Flow from LoginScreen
+    // SUPPLEMENTARY WORKLOAD 6: Guest Access Direct Dispatch Modal on LoginScreen
     // Features exercised: R3.1, R3.5, R4.3
     // -----------------------------------------------------------------------
     testWidgets(
-        'Scenario 6: Guest SOS Direct Access from LoginScreen bypasses authentication barrier (R3.5, R4.3)',
+        'Scenario 6: Guest Access modal on LoginScreen opens cleanly for anonymous emergency dispatch (R3.5, R4.3)',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -654,25 +539,17 @@ void main() {
       );
       await tester.pump();
 
-      // Verify Guest SOS action
-      final guestSosPill = E2EFinders.guestSosButton;
-      expect(guestSosPill, findsOneWidget);
-      await tester.tap(guestSosPill);
+      final guestBtn = E2EFinders.guestAccessButton;
+      expect(guestBtn, findsOneWidget);
+      await tester.tap(guestBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Verify Guest SOS dispatch sheet opened
-      expect(find.text('Guest SOS'), findsWidgets);
+      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
 
-      // Enter guest phone number
-      final phoneInput = find.descendant(
-        of: find.byType(Container),
-        matching: find.byType(TextField),
-      );
-      if (phoneInput.evaluate().isNotEmpty) {
-        await tester.enterText(phoneInput.first, '01711998877');
-        await tester.pump();
-      }
+      final phoneInput = find.byType(TextField).last;
+      await tester.enterText(phoneInput, '01711998877');
+      await tester.pump();
 
       await E2ETestHarness.cleanUp(tester);
     });

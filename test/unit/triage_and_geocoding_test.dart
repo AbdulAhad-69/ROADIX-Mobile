@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/screens/dispatch_screen.dart';
-import 'package:roadix_mobile/services/demo_session.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/dispatch_screen.dart';
 import 'package:roadix_mobile/src/features/emergency_triage/application/triage_controller.dart';
 import 'package:roadix_mobile/src/features/emergency_triage/domain/models/triage_state.dart';
 import 'package:roadix_mobile/src/core/utils/phone_utils.dart';
-import 'package:roadix_mobile/services/geocoding_service.dart';
+import 'package:roadix_mobile/src/core/services/geocoding_service.dart';
 import '../e2e/helpers/test_app_harness.dart';
 
 void main() {
@@ -170,11 +169,8 @@ void main() {
     });
   });
 
-  group('DispatchScreen Search Location Formatting Tests', () {
-    testWidgets('Renders natural grammar for fallback coordinates without corrupted bullet sentences', (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
+  group('DispatchScreen Unauthenticated Fail-Closed Behavior', () {
+    testWidgets('DispatchScreen fails closed when unauthenticated without demo bypasses', (WidgetTester tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -194,82 +190,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Should display natural phrasing
-      expect(
-        find.textContaining('Querying verified mobile workshops within 5.0 km of your roadside location (23.8759° N, 90.3795° E)...'),
-        findsOneWidget,
-      );
-      // Must NOT contain corrupted bullet inside sentence
-      expect(
-        find.textContaining('within 5.0 km of Roadside Position •'),
-        findsNothing,
-      );
-
-      await E2ETestHarness.cleanUp(tester);
-    });
-
-    testWidgets('Renders regional fallback cleanly in DispatchScreen', (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: DispatchScreen(
-              selectedFault: 'Engine Overheating',
-              vehicleType: 'Passenger Car',
-              licensePlate: 'Dhaka Metro GA-11-2034',
-              symptoms: ['Overheating'],
-              isHighPriority: false,
-              breakdownLat: 22.3569,
-              breakdownLng: 91.7832,
-              breakdownAddress: 'Chittagong Region • Roadside Position (22.3569° N, 91.7832° E)',
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(
-        find.textContaining('Querying verified mobile workshops within 5.0 km of your roadside location in Chittagong Region (22.3569° N, 91.7832° E)...'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('within 5.0 km of Chittagong Region •'),
-        findsNothing,
-      );
-
-      await E2ETestHarness.cleanUp(tester);
-    });
-
-    testWidgets('Preserves verified street address unmodified in DispatchScreen', (WidgetTester tester) async {
-      DemoSession.startDemo(demoRole: 'motorist');
-      addTearDown(DemoSession.clear);
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: DispatchScreen(
-              selectedFault: 'Flat Tire',
-              vehicleType: 'Passenger Car',
-              licensePlate: 'Dhaka Metro GA-11-2034',
-              symptoms: ['Flat tire'],
-              isHighPriority: false,
-              breakdownLat: 23.7925,
-              breakdownLng: 90.4078,
-              breakdownAddress: 'Gulshan 2 Circle, Dhaka',
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(
-        find.textContaining('Querying verified mobile workshops within 5.0 km of Gulshan 2 Circle, Dhaka...'),
-        findsOneWidget,
-      );
+      expect(find.text('Dispatch Request Error'), findsOneWidget);
+      expect(find.text('Run Interactive Demo Simulation'), findsNothing);
+      expect(find.textContaining('Demo Shortcuts'), findsNothing);
 
       await E2ETestHarness.cleanUp(tester);
     });
