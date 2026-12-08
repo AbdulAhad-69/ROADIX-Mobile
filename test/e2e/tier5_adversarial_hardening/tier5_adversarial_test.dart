@@ -621,15 +621,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Tap Cancel Request
-      final cancelBtn = find.text('CANCEL REQUEST');
+      // Tap Cancel Search
+      final cancelBtn = find.text('Cancel Search');
       if (cancelBtn.evaluate().isNotEmpty) {
         await tester.tap(cancelBtn);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
         // Confirm cancellation in modal
-        final confirmBtn = find.text('YES, CANCEL REQUEST');
+        final confirmBtn = find.text('YES, CANCEL');
         if (confirmBtn.evaluate().isNotEmpty) {
           await tester.tap(confirmBtn);
           await tester.pump();

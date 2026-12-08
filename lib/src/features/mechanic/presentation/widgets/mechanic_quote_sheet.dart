@@ -10,6 +10,7 @@ class MechanicQuoteSheet extends StatefulWidget {
   final String? faultType;
   final String? vehicleType;
   final VoidCallback onQuotationSent;
+  final SupabaseService? supabaseService;
 
   const MechanicQuoteSheet({
     super.key,
@@ -17,6 +18,7 @@ class MechanicQuoteSheet extends StatefulWidget {
     this.faultType,
     this.vehicleType,
     required this.onQuotationSent,
+    this.supabaseService,
   });
 
   @override
@@ -29,6 +31,8 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
   final _partsController = TextEditingController(text: '0');
   final _itemDescController = TextEditingController(text: 'Inspection & roadside service');
 
+  late final SupabaseService _db =
+      widget.supabaseService ?? SupabaseService();
   bool _isSubmitting = false;
   Map<String, dynamic>? _rateCard;
 
@@ -49,20 +53,16 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
     final fault = widget.faultType;
     final vehicle = widget.vehicleType;
     if (fault == null || vehicle == null) return;
-    final card = await SupabaseService().getStandardRateCard(
+    final card = await _db.getStandardRateCard(
       faultType: fault,
       vehicleType: vehicle,
     );
     if (!mounted || card == null) return;
     setState(() {
       _rateCard = card;
-      final callout = (card['base_callout_fee'] as num?)?.toDouble();
-      final labor = (card['base_labor_fee'] as num?)?.toDouble();
-      if (callout != null && callout > 0) {
-        _diagController.text = callout.toStringAsFixed(0);
-      }
-      if (labor != null && labor > 0) {
-        _laborController.text = labor.toStringAsFixed(0);
+      final baseDiag = (card['base_diagnostic_fee'] as num?)?.toDouble();
+      if (baseDiag != null && baseDiag > 0) {
+        _diagController.text = baseDiag.toStringAsFixed(0);
       }
     });
   }
@@ -99,7 +99,7 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      await SupabaseService().submitQuotation(
+      await _db.submitQuotation(
         requestId: widget.requestId,
         diagnosticFee: diag,
         laborFee: labor,
@@ -111,6 +111,9 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
           'diagnostic_bdt': diag,
         },
       );
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
       widget.onQuotationSent();
     } catch (e) {
       if (mounted) {
@@ -127,8 +130,9 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final minEst = (_rateCard?['min_estimated_total'] as num?)?.toDouble();
-    final maxEst = (_rateCard?['max_estimated_total'] as num?)?.toDouble();
+    final baseDiag = (_rateCard?['base_diagnostic_fee'] as num?)?.toDouble();
+    final maxDiag = (_rateCard?['max_diagnostic_fee'] as num?)?.toDouble();
+    final currency = _rateCard?['currency']?.toString() ?? 'BDT';
 
     return Container(
       padding: EdgeInsets.only(
@@ -164,7 +168,7 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
                 ),
               ],
             ),
-            if (minEst != null && maxEst != null) ...[
+            if (baseDiag != null && maxDiag != null) ...[
               const SizedBox(height: 6),
               Container(
                 padding:
@@ -175,7 +179,7 @@ class _MechanicQuoteSheetState extends State<MechanicQuoteSheet> {
                   border: Border.all(color: AppColors.emeraldBorder),
                 ),
                 child: Text(
-                  'Standard rate guidance: ৳${minEst.toStringAsFixed(0)} – ৳${maxEst.toStringAsFixed(0)}',
+                  'Diagnostic guidance: ৳${baseDiag.toStringAsFixed(0)} – ৳${maxDiag.toStringAsFixed(0)} ($currency)',
                   style: const TextStyle(
                     color: AppColors.emeraldDark,
                     fontSize: 11.5,

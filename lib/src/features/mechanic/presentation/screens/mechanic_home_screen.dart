@@ -16,8 +16,10 @@ import '../../../../core/utils/phone_utils.dart';
 import '../../../../shared/widgets/roadix_map_view.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../motorist_home/presentation/screens/emergency_home_screen.dart';
+import '../widgets/mechanic_earnings_history_sheet.dart';
 import '../widgets/mechanic_quote_sheet.dart';
 import '../widgets/mechanic_verification_card.dart';
+import '../widgets/workshop_profile_editor_sheet.dart';
 
 class MechanicHomeScreen extends StatefulWidget {
   const MechanicHomeScreen({super.key});
@@ -37,6 +39,8 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
   bool _isOnDuty = false;
   bool _isVerified = false;
   List<String> _vehicleSpecializations = [];
+  List<String> _faultSpecializations = [];
+  List<Map<String, dynamic>> _serviceHistory = [];
 
   // Active Offer & Service Request
   Map<String, dynamic>? _activeOffer;
@@ -47,6 +51,9 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
   bool _isPushingLocation = false;
   double? _lastKnownMechanicLat;
   double? _lastKnownMechanicLng;
+  String? _locationError;
+  bool _locationPermissionDeniedForever = false;
+  DateTime? _lastLocationSyncAt;
 
   Map<String, dynamic>? _activeRescue;
   StreamSubscription? _offerSub;
@@ -93,14 +100,19 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
       _profileId = _db.currentProfileId;
       final profile = await _db.ensureMechanicProfile();
       final verification = await _db.getMechanicVerification();
+      final history = await _db.getMechanicServiceHistory();
       if (mounted) {
         setState(() {
           _mechanicProfile = profile;
           _verificationRecord = verification;
+          _serviceHistory = history;
           _isVerified = profile['is_verified'] as bool? ?? false;
           _isOnDuty = profile['is_on_duty'] as bool? ?? false;
           _vehicleSpecializations = List<String>.from(
             profile['vehicle_specializations'] ?? ['Passenger Car', 'Motorcycle'],
+          );
+          _faultSpecializations = List<String>.from(
+            profile['specializations'] ?? ['General Automotive Breakdown'],
           );
           _isLoading = false;
         });
@@ -127,8 +139,20 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
 
   Future<void> _refreshVerificationRecord() async {
     final rec = await _db.getMechanicVerification();
-    if (mounted) {
-      setState(() => _verificationRecord = rec);
+    final profile = _profileId.isNotEmpty
+        ? await _db.getMechanicProfile(_profileId)
+        : null;
+    if (!mounted) return;
+    setState(() {
+      _verificationRecord = rec;
+      if (profile != null) {
+        _mechanicProfile = profile;
+        _isVerified = profile['is_verified'] as bool? ?? false;
+        _isOnDuty = profile['is_on_duty'] as bool? ?? false;
+      }
+    });
+    if (!_isOnDuty) {
+      _stopTelemetryStream();
     }
   }
 
@@ -165,10 +189,17 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
 
       // 2. Check for active assigned rescue
       final activeReq = await _db.getActiveMechanicRescue(_profileId);
+      final wasActive = _activeRescue != null;
+      final history = (wasActive && activeReq == null)
+          ? await _db.getMechanicServiceHistory()
+          : null;
 
       if (mounted) {
         setState(() {
           _activeRescue = activeReq;
+          if (history != null) {
+            _serviceHistory = history;
+          }
         });
       }
     } catch (_) {}
@@ -211,6 +242,64 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
   // ACTIONS
   // --------------------------------------------------------------------------
 
+  Future<bool> _ensureLocationPermission({bool requestIfDenied = false}) async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          setState(() {
+            _locationError =
+                'Device GPS is disabled. Turn on location services to go On Duty and sync nearby dispatches.';
+            _locationPermissionDeniedForever = false;
+          });
+        }
+        return false;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && requestIfDenied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        if (mounted) {
+          setState(() {
+            _locationError =
+                'Location permission is required to receive nearby dispatches.';
+            _locationPermissionDeniedForever = false;
+          });
+        }
+        return false;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          setState(() {
+            _locationError =
+                'Location permission is permanently denied. Enable it in App Settings.';
+            _locationPermissionDeniedForever = true;
+          });
+        }
+        return false;
+      }
+
+      if (mounted && _locationError != null) {
+        setState(() {
+          _locationError = null;
+          _locationPermissionDeniedForever = false;
+        });
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _locationError = 'Unable to check location permission: ${ErrorFormatter.format(e)}';
+        });
+      }
+      return false;
+    }
+  }
+
   Future<void> _toggleDuty(bool value) async {
     // Unverified mechanics cannot go on duty.
     if (value && !_isVerified) {
@@ -224,6 +313,31 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
         ),
       );
       return;
+    }
+
+    if (value) {
+      final hasLocation = await _ensureLocationPermission(requestIfDenied: true);
+      if (!hasLocation) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _locationError ?? 'Location permission is required to go On Duty.',
+            ),
+            backgroundColor: AppColors.caliperCrimson,
+            action: _locationPermissionDeniedForever
+                ? SnackBarAction(
+                    label: 'Settings',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      Geolocator.openAppSettings();
+                    },
+                  )
+                : null,
+          ),
+        );
+        return;
+      }
     }
 
     setState(() => _isOnDuty = value);
@@ -267,23 +381,28 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
     _telemetryTimer = null;
   }
 
-  Future<void> _pushCurrentLocation() async {
+  Future<void> _pushCurrentLocation({bool requestIfDenied = false}) async {
     if (_isPushingLocation) return;
     _isPushingLocation = true;
 
     try {
+      final permitted = await _ensureLocationPermission(
+        requestIfDenied: requestIfDenied,
+      );
+      if (!permitted) return;
+
       Position? pos;
+      String? gpsReadError;
       try {
-        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-        if (serviceEnabled) {
-          pos = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              timeLimit: Duration(seconds: 4),
-            ),
-          );
-        }
-      } catch (_) {}
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (e) {
+        gpsReadError = ErrorFormatter.format(e);
+      }
 
       pos ??= await _tryGetLastKnownPosition();
 
@@ -300,12 +419,32 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
       }
 
       if (pushLat == null || pushLng == null) {
+        if (mounted) {
+          setState(() {
+            _locationError = gpsReadError ??
+                'Unable to acquire GPS fix. Move outdoors or retry location sync.';
+          });
+        }
         return;
       }
 
       try {
         await _db.updateMechanicLocation(lat: pushLat, lng: pushLng);
-      } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _locationError = null;
+            _locationPermissionDeniedForever = false;
+            _lastLocationSyncAt = DateTime.now();
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _locationError =
+                'Could not sync workshop location: ${ErrorFormatter.format(e)}';
+          });
+        }
+      }
     } finally {
       _isPushingLocation = false;
     }
@@ -456,6 +595,51 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
     );
   }
 
+  void _openWorkshopProfileEditor() {
+    final name = _mechanicProfile?['workshop_name']?.toString() ??
+        'Independent Auto Workshop';
+    final address =
+        _mechanicProfile?['workshop_address']?.toString() ?? 'Dhaka';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => WorkshopProfileEditorSheet(
+        initialName: name,
+        initialAddress: address,
+        initialFaultSpecializations: _faultSpecializations,
+        supabaseService: _db,
+        onSaved: (updated) async {
+          if (!mounted) return;
+          setState(() {
+            _mechanicProfile = updated;
+            _faultSpecializations = List<String>.from(
+              updated['specializations'] ?? _faultSpecializations,
+            );
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Workshop profile updated.'),
+              backgroundColor: AppColors.emeraldDark,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openEarningsHistorySheet() async {
+    final refreshed = await _db.getMechanicServiceHistory();
+    if (!mounted) return;
+    setState(() => _serviceHistory = refreshed);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => MechanicEarningsHistorySheet(history: _serviceHistory),
+    );
+  }
+
   // --------------------------------------------------------------------------
   // UI PRESENTATION
   // --------------------------------------------------------------------------
@@ -572,13 +756,12 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!_isVerified) ...[
-              MechanicVerificationCard(
-                verificationRecord: _verificationRecord,
-                onSubmitted: _refreshVerificationRecord,
-              ),
-              const SizedBox(height: 16),
-            ],
+            MechanicVerificationCard(
+              verificationRecord: _verificationRecord,
+              isVerified: _isVerified,
+              onSubmitted: _refreshVerificationRecord,
+            ),
+            const SizedBox(height: 16),
 
             // Workshop Status Card
             Container(
@@ -652,7 +835,16 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Edit Workshop Profile',
+                        onPressed: _openWorkshopProfileEditor,
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 19,
+                          color: AppColors.chassisText,
+                        ),
+                      ),
                       Switch(
                         value: _isOnDuty,
                         onChanged: _toggleDuty,
@@ -660,6 +852,38 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
                       ),
                     ],
                   ),
+                  if (_faultSpecializations.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _faultSpecializations
+                            .map(
+                              (s) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  s,
+                                  style: const TextStyle(
+                                    color: AppColors.chassisText,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                  ],
                   const Divider(color: AppColors.slateBorder, height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -672,6 +896,11 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
                 ],
               ),
             ),
+
+            if (_locationError != null || _lastLocationSyncAt != null) ...[
+              const SizedBox(height: 12),
+              _buildLocationStatusBanner(),
+            ],
 
             const SizedBox(height: 20),
 
@@ -739,6 +968,11 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
                 ],
               ),
             ),
+
+            const SizedBox(height: 16),
+
+            // Earnings & Service History Summary Card
+            _buildEarningsSummaryCard(),
 
             const SizedBox(height: 20),
 
@@ -1230,6 +1464,99 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _buildLocationStatusBanner() {
+    final hasError = _locationError != null;
+    final syncTime = _lastLocationSyncAt;
+    final syncLabel = syncTime != null
+        ? 'Live GPS synced (${syncTime.hour.toString().padLeft(2, '0')}:${syncTime.minute.toString().padLeft(2, '0')})'
+        : 'Live GPS ready';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: hasError ? AppColors.crimsonLight : AppColors.emeraldLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: hasError ? AppColors.crimsonBorder : AppColors.emeraldDark,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasError ? Icons.gps_off : Icons.gps_fixed,
+            color: hasError ? AppColors.crimsonHover : AppColors.emeraldDark,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              hasError ? _locationError! : syncLabel,
+              style: TextStyle(
+                color: hasError ? AppColors.crimsonHover : AppColors.emeraldDark,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (hasError)
+            TextButton(
+              onPressed: _locationPermissionDeniedForever
+                  ? () => Geolocator.openAppSettings()
+                  : () => _pushCurrentLocation(requestIfDenied: true),
+              child: Text(
+                _locationPermissionDeniedForever ? 'Settings' : 'Retry',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEarningsSummaryCard() {
+    final summary = MechanicEarningsSummary.fromHistory(_serviceHistory);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.slateBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Earnings & Service History',
+                  style: TextStyle(
+                    color: AppColors.chassisText,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '৳${summary.totalEarned.toStringAsFixed(0)} settled • ${summary.completedCount} completed',
+                  style: const TextStyle(
+                    color: AppColors.emeraldDark,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _openEarningsHistorySheet,
+            icon: const Icon(Icons.receipt_long, size: 16),
+            label: const Text('History'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildMetricCol(String label, String value) {

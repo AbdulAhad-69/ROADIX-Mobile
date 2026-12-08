@@ -572,5 +572,64 @@ void main() {
       expect(m7, contains('(p_fault_type = ANY(m.specializations)) DESC'));
       expect(m7, contains('p_vehicle_type = ANY(COALESCE(p_vehicle_specializations'));
     });
+
+    test('Migration 11 adds sanitized dispatch status & non-PII workshop directory RPCs', () {
+      final m11 = File('supabase/migrations/20261204000011_add_dispatch_status_and_workshop_directory_rpcs.sql')
+          .readAsStringSync();
+
+      // Sanitized motorist offer status RPC
+      expect(m11, contains('FUNCTION public.get_active_dispatch_status(p_request_id UUID)'));
+      expect(m11, contains('v_user <> v_req.motorist_id AND NOT public.is_admin()'));
+      expect(m11, contains('Service request not found or unauthorized.'));
+      expect(m11, contains("'has_active_offer'"));
+      expect(m11, contains("'latest_offer_status'"));
+      expect(m11, contains("'remaining_seconds'"));
+      expect(m11, contains('REVOKE ALL ON FUNCTION public.get_active_dispatch_status(UUID) FROM PUBLIC, anon;'));
+      expect(m11, contains('GRANT EXECUTE ON FUNCTION public.get_active_dispatch_status(UUID) TO authenticated, service_role;'));
+
+      // Non-PII workshop directory RPC with strict mechanic eligibility filters
+      expect(m11, contains('FUNCTION public.list_nearby_verified_workshops('));
+      expect(m11, contains("p.role = 'mechanic'::public.user_role"));
+      expect(m11, contains('m.is_verified = TRUE'));
+      expect(m11, contains('REVOKE ALL ON FUNCTION public.list_nearby_verified_workshops('));
+      expect(m11, isNot(contains('p.phone')));
+      expect(m11, isNot(contains('p.full_name')));
+      expect(m11, isNot(contains('nid_number')));
+    });
+
+    test('Migration 12 enforces private KYC storage, resubmission invalidation, and directory role guard', () {
+      final m12 = File('supabase/migrations/20261204000012_private_kyc_docs_and_directory_role_guard.sql')
+          .readAsStringSync();
+
+      // Additive columns & strict SELECT-only authenticated grants
+      expect(m12, contains('ADD COLUMN IF NOT EXISTS trade_license_url TEXT'));
+      expect(m12, contains('ADD COLUMN IF NOT EXISTS rejection_reason TEXT'));
+      expect(m12, contains('DROP POLICY IF EXISTS mechanic_verifications_insert_owner ON public.mechanic_verifications'));
+      expect(m12, contains('DROP POLICY IF EXISTS mechanic_verifications_update_owner ON public.mechanic_verifications'));
+      expect(m12, contains('REVOKE ALL ON TABLE public.mechanic_verifications FROM PUBLIC, anon, authenticated;'));
+      expect(m12, contains('GRANT SELECT ON TABLE public.mechanic_verifications TO authenticated;'));
+
+      // 5-arg RPC validates storage.objects ownership/folder & blocks old doc reuse on ID change
+      expect(m12, contains('DROP FUNCTION IF EXISTS public.submit_mechanic_verification(TEXT, TEXT, TEXT, TEXT);'));
+      expect(m12, contains('p_trade_license_url TEXT DEFAULT NULL'));
+      expect(m12, contains('FROM storage.objects o'));
+      expect(m12, contains("o.bucket_id = 'mechanic-verifications'"));
+      expect(m12, contains('(o.owner = v_uid OR o.owner_id = v_uid::TEXT)'));
+      expect(m12, contains('o.is_delete_marker = FALSE'));
+      expect(m12, contains('o.archived_at IS NULL'));
+      expect(m12, contains('Changing your National ID number requires uploading fresh NID front and back documents.'));
+      expect(m12, contains('Changing your trade license number requires uploading a fresh trade license document.'));
+      expect(m12, contains('SET is_verified = FALSE'));
+      expect(m12, contains('is_on_duty = FALSE'));
+      expect(m12, contains('SET is_nid_verified = FALSE'));
+
+      // Admin review validates target row, mechanic profile, 3 distinct private objects, and update counts
+      expect(m12, contains('JOIN public.mechanic_profiles mp ON mp.profile_id = p.id'));
+      expect(m12, contains('GET DIAGNOSTICS v_updated_rows = ROW_COUNT'));
+      expect(m12, contains('Verification record not found for mechanic'));
+
+      // Nearby workshop directory restricted to active motorists and admins
+      expect(m12, contains("caller.role IN ('motorist'::public.user_role, 'admin'::public.user_role)"));
+    });
   });
 }

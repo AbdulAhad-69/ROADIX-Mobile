@@ -86,39 +86,39 @@ class _SearchBottomSheetState extends State<SearchBottomSheet> {
 
       final combined = <Map<String, dynamic>>[];
 
-      // 1. Live verified workshops from Supabase mechanic_profiles
-      try {
-        final mechanics = await SupabaseService().client
-            .from('mechanic_profiles')
-            .select(
-              'profile_id, workshop_name, workshop_address, current_location, rating, profiles(phone)',
-            )
-            .eq('is_verified', true)
-            .limit(20);
-        for (final row in (mechanics as List)) {
-          final coords =
-              GeometryUtils.parsePostgisPoint(row['current_location']);
-          if (coords == null) continue;
-          final dist = GeometryUtils.calculateDistanceKm(
-            widget.currentLat,
-            widget.currentLng,
-            coords.$1,
-            coords.$2,
-          );
-          final profileMap = row['profiles'] as Map?;
-          combined.add({
-            'name': row['workshop_name']?.toString() ?? 'Verified Workshop',
-            'category': 'Workshop',
-            'address': row['workshop_address']?.toString() ?? 'Verified ROADIX Partner',
-            'phone': profileMap?['phone']?.toString() ?? '',
-            'lat': coords.$1,
-            'lng': coords.$2,
-            'distanceKm': dist,
-            'isVerified': true,
-            'icon': Icons.verified_outlined,
-          });
-        }
-      } catch (_) {}
+      // 1. Live verified workshops via sanitized RPC (no mechanic personal PII)
+      final mechanics = await SupabaseService().listNearbyVerifiedWorkshops(
+        lat: widget.currentLat,
+        lng: widget.currentLng,
+      );
+      for (final row in mechanics) {
+        final lat = (row['latitude'] as num?)?.toDouble();
+        final lng = (row['longitude'] as num?)?.toDouble();
+        if (lat == null || lng == null) continue;
+        final dist = (row['distance_km'] as num?)?.toDouble() ??
+            GeometryUtils.calculateDistanceKm(
+              widget.currentLat,
+              widget.currentLng,
+              lat,
+              lng,
+            );
+        final rating = (row['rating'] as num?)?.toDouble();
+        final isOnDuty = row['is_on_duty'] == true;
+        final baseAddress =
+            row['workshop_address']?.toString() ?? 'Verified ROADIX Partner';
+        combined.add({
+          'name': row['workshop_name']?.toString() ?? 'Verified Workshop',
+          'category': 'Workshop',
+          'address':
+              '$baseAddress • ${isOnDuty ? 'On Duty' : 'Offline'}${rating != null ? ' • ${rating.toStringAsFixed(1)}★' : ''}',
+          'phone': '',
+          'lat': lat,
+          'lng': lng,
+          'distanceKm': dist,
+          'isVerified': true,
+          'icon': Icons.verified_outlined,
+        });
+      }
 
       // 2. Live nearby POIs & search results from Geoapify Places API
       final places = await GeocodingService.searchNearbyPlaces(

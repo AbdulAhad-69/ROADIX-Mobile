@@ -14,6 +14,9 @@ class SupabaseService {
   factory SupabaseService() => _instance;
   SupabaseService._internal();
 
+  @visibleForTesting
+  SupabaseService.forTesting();
+
   SupabaseClient get client => Supabase.instance.client;
   GoTrueClient get _auth => client.auth;
 
@@ -237,6 +240,58 @@ class SupabaseService {
       fileExtension: safeExt,
     );
     return res.secureUrl;
+  }
+
+  /// Uploads a private verification document to the `mechanic-verifications`
+  /// Supabase Storage bucket under `<auth.uid()>/<docType>_<stamp>.<ext>` with
+  /// `upsert: false`, returning the private Storage object path.
+  Future<String> uploadVerificationDocument(
+    Uint8List bytes, {
+    String fileExtension = 'jpg',
+    String docType = 'document',
+  }) async {
+    final uid = _requireUserId('upload verification documents');
+    final normalizedExt = fileExtension.toLowerCase().replaceAll('.', '');
+    final (safeExt, mimeType) = switch (normalizedExt) {
+      'png' => ('png', 'image/png'),
+      'webp' => ('webp', 'image/webp'),
+      'pdf' => ('pdf', 'application/pdf'),
+      _ => ('jpg', 'image/jpeg'),
+    };
+    final safeDocType = switch (docType) {
+      'nid_front' || 'nid_back' || 'trade_license' => docType,
+      _ => 'document',
+    };
+    final stamp = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final objectPath = '$uid/${safeDocType}_$stamp.$safeExt';
+
+    await client.storage.from('mechanic-verifications').uploadBinary(
+          objectPath,
+          bytes,
+          fileOptions: FileOptions(
+            contentType: mimeType,
+            upsert: false,
+          ),
+        );
+    return objectPath;
+  }
+
+  /// Generates a short-lived signed URL to preview a private verification
+  /// object stored in `mechanic-verifications`.
+  Future<String?> getSignedVerificationUrl(
+    String objectPath, {
+    int expiresInSeconds = 180,
+  }) async {
+    final trimmed = objectPath.trim();
+    if (trimmed.isEmpty ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://')) {
+      return null;
+    }
+    _requireUserId('create signed verification URL');
+    return await client.storage
+        .from('mechanic-verifications')
+        .createSignedUrl(trimmed, expiresInSeconds);
   }
 
   // ==========================================
@@ -678,47 +733,50 @@ class SupabaseService {
     }
   }
 
+  /// Builds the RPC payload for the 5-argument `submit_mechanic_verification` RPC.
+  @visibleForTesting
+  static Map<String, dynamic> buildVerificationSubmissionParams({
+    required String nidNumber,
+    required String tradeLicenseNumber,
+    String? nidFrontUrl,
+    String? nidBackUrl,
+    String? tradeLicenseUrl,
+  }) {
+    final cleanFront = nidFrontUrl?.trim();
+    final cleanBack = nidBackUrl?.trim();
+    final cleanLicense = tradeLicenseUrl?.trim();
+    return <String, dynamic>{
+      'p_nid_number': nidNumber.trim(),
+      'p_trade_license_number': tradeLicenseNumber.trim(),
+      if (cleanFront != null && cleanFront.isNotEmpty)
+        'p_nid_front_url': cleanFront,
+      if (cleanBack != null && cleanBack.isNotEmpty)
+        'p_nid_back_url': cleanBack,
+      if (cleanLicense != null && cleanLicense.isNotEmpty)
+        'p_trade_license_url': cleanLicense,
+    };
+  }
+
   /// Submits real NID and Trade License documents for admin verification review.
   Future<Map<String, dynamic>> submitMechanicVerification({
     required String nidNumber,
     required String tradeLicenseNumber,
     String? nidFrontUrl,
     String? nidBackUrl,
+    String? tradeLicenseUrl,
   }) async {
-    final uid = _requireUserId('submit workshop verification documents');
-    try {
-      final res = await client.rpc(
-        'submit_mechanic_verification',
-        params: {
-          'p_nid_number': nidNumber.trim(),
-          'p_trade_license_number': tradeLicenseNumber.trim(),
-          'p_nid_front_url': ?nidFrontUrl,
-          'p_nid_back_url': ?nidBackUrl,
-        },
-      );
-      return Map<String, dynamic>.from(res as Map);
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST202') {
-        final existing = await getMechanicVerification();
-        final payload = {
-          'profile_id': uid,
-          'nid_number': nidNumber.trim(),
-          'trade_license_number': tradeLicenseNumber.trim(),
-          'nid_front_url': ?nidFrontUrl,
-          'nid_back_url': ?nidBackUrl,
-        };
-        if (existing != null) {
-          await client
-              .from('mechanic_verifications')
-              .update(payload)
-              .eq('profile_id', uid);
-        } else {
-          await client.from('mechanic_verifications').insert(payload);
-        }
-        return {'status': 'pending_review'};
-      }
-      rethrow;
-    }
+    _requireUserId('submit workshop verification documents');
+    final res = await client.rpc(
+      'submit_mechanic_verification',
+      params: buildVerificationSubmissionParams(
+        nidNumber: nidNumber,
+        tradeLicenseNumber: tradeLicenseNumber,
+        nidFrontUrl: nidFrontUrl,
+        nidBackUrl: nidBackUrl,
+        tradeLicenseUrl: tradeLicenseUrl,
+      ),
+    );
+    return Map<String, dynamic>.from(res as Map);
   }
 
   Future<Map<String, dynamic>?> getStandardRateCard({
@@ -726,12 +784,15 @@ class SupabaseService {
     required String vehicleType,
   }) async {
     if (currentProfileId.isEmpty) return null;
+    final normalizedFault = faultType.trim() == 'General Breakdown'
+        ? 'General Automotive Breakdown'
+        : faultType.trim();
     try {
       return await client
           .from('standard_rate_cards')
           .select()
-          .eq('fault_type', faultType)
-          .eq('vehicle_type', vehicleType)
+          .eq('fault_type', normalizedFault)
+          .eq('vehicle_type', vehicleType.trim())
           .maybeSingle();
     } catch (e) {
       debugPrint('getStandardRateCard error: $e');
@@ -811,6 +872,92 @@ class SupabaseService {
         .eq('request_id', requestId);
   }
 
+  Future<Map<String, dynamic>> updateMechanicWorkshopProfile({
+    required String workshopName,
+    required String workshopAddress,
+    required List<String> faultSpecializations,
+    List<String>? vehicleSpecializations,
+  }) async {
+    final uid = _requireUserId('update workshop profile');
+    final cleanName = workshopName.trim();
+    final cleanAddress = workshopAddress.trim();
+    if (cleanName.length < 3) {
+      throw ArgumentError('Workshop name must be at least 3 characters.');
+    }
+    if (cleanAddress.length < 4) {
+      throw ArgumentError('Workshop address must be at least 4 characters.');
+    }
+    final cleanFaults = faultSpecializations
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+    if (cleanFaults.isEmpty) {
+      throw ArgumentError('Select at least one service specialization.');
+    }
+    final payload = <String, dynamic>{
+      'workshop_name': cleanName,
+      'workshop_address': cleanAddress,
+      'specializations': cleanFaults,
+      if (vehicleSpecializations != null && vehicleSpecializations.isNotEmpty)
+        'vehicle_specializations': vehicleSpecializations,
+    };
+    final updated = await client
+        .from('mechanic_profiles')
+        .update(payload)
+        .eq('profile_id', uid)
+        .select()
+        .single();
+    return Map<String, dynamic>.from(updated);
+  }
+
+  Future<List<Map<String, dynamic>>> getMechanicServiceHistory() async {
+    final uid = currentProfileId;
+    if (uid.isEmpty) return [];
+    try {
+      final response = await client
+          .from('service_requests')
+          .select('*, quotations(*), transactions(*)')
+          .eq('mechanic_id', uid)
+          .order('created_at', ascending: false);
+      final rows = List<Map<String, dynamic>>.from(response);
+      final motoristIds = rows
+          .map((r) => r['motorist_id']?.toString())
+          .whereType<String>()
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+      if (motoristIds.isNotEmpty) {
+        try {
+          final profiles = await client
+              .from('profiles')
+              .select('id, full_name')
+              .inFilter('id', motoristIds);
+          final names = <String, String>{};
+          for (final p in (profiles as List)) {
+            final id = p['id']?.toString();
+            final name = p['full_name']?.toString();
+            if (id != null && name != null && name.isNotEmpty) {
+              names[id] = name;
+            }
+          }
+          for (final r in rows) {
+            final mid = r['motorist_id']?.toString();
+            if (mid != null && names.containsKey(mid)) {
+              r['motorist_name'] = names[mid];
+            }
+          }
+        } catch (e) {
+          debugPrint('getMechanicServiceHistory motorist enrichment warning: $e');
+        }
+      }
+      return rows;
+    } catch (e) {
+      debugPrint('getMechanicServiceHistory error: $e');
+      return [];
+    }
+  }
+
   Future<void> updateMechanicSpecializations({
     required List<String> vehicleSpecializations,
     List<String>? serviceSpecializations,
@@ -845,9 +992,39 @@ class SupabaseService {
     );
   }
 
+  Future<Map<String, dynamic>?> getActiveDispatchStatus(String requestId) async {
+    if (currentProfileId.isEmpty) return null;
+    try {
+      final response = await client.rpc(
+        'get_active_dispatch_status',
+        params: {'p_request_id': requestId},
+      );
+      if (response is Map<String, dynamic>) return response;
+      if (response is Map) return Map<String, dynamic>.from(response);
+      return null;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202') return null;
+      debugPrint('getActiveDispatchStatus error: $e');
+      return null;
+    } catch (e) {
+      debugPrint('getActiveDispatchStatus error: $e');
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> getLatestOfferForRequest(
       String requestId) async {
     if (currentProfileId.isEmpty) return null;
+    final sanitized = await getActiveDispatchStatus(requestId);
+    if (sanitized != null && sanitized['latest_offer_status'] != null) {
+      return {
+        'status': sanitized['latest_offer_status'],
+        'workshop_name': sanitized['workshop_name'],
+        'expires_at': sanitized['expires_at'],
+        'remaining_seconds': sanitized['remaining_seconds'],
+        'has_active_offer': sanitized['has_active_offer'] == true,
+      };
+    }
     try {
       return await client
           .from('dispatch_offers')
@@ -858,6 +1035,34 @@ class SupabaseService {
           .maybeSingle();
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> listNearbyVerifiedWorkshops({
+    required double lat,
+    required double lng,
+    double radiusMeters = 15000,
+  }) async {
+    if (currentProfileId.isEmpty) return [];
+    try {
+      final response = await client.rpc(
+        'list_nearby_verified_workshops',
+        params: {
+          'p_lat': lat,
+          'p_lng': lng,
+          'p_radius_meters': radiusMeters,
+        },
+      );
+      if (response is List) {
+        return response
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('listNearbyVerifiedWorkshops error: $e');
+      return [];
     }
   }
 

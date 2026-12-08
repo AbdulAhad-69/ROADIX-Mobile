@@ -26,6 +26,8 @@ class DispatchScreen extends StatefulWidget {
   final String diagnosticNotes;
   final List<String> photoUrls;
   final String? existingRequestId;
+  final SupabaseService? supabaseService;
+  final int? totalDispatchTimeoutSecondsOverride;
 
   const DispatchScreen({
     super.key,
@@ -40,6 +42,8 @@ class DispatchScreen extends StatefulWidget {
     this.diagnosticNotes = '',
     this.photoUrls = const [],
     this.existingRequestId,
+    this.supabaseService,
+    this.totalDispatchTimeoutSecondsOverride,
   });
 
   @override
@@ -87,6 +91,7 @@ class _DispatchScreenState extends State<DispatchScreen>
   Map<String, dynamic>? _acceptedQuotation;
   bool _paymentDone = false;
   StreamSubscription? _statusSubscription;
+  StreamSubscription? _searchingStatusSubscription;
   Timer? _assignedPollTimer;
   Timer? _offerRetryTimer;
 
@@ -95,11 +100,20 @@ class _DispatchScreenState extends State<DispatchScreen>
   double? _mechanicLng;
   Timer? _mechanicTelemetryTimer;
 
-  final SupabaseService _supabaseService = SupabaseService();
+  late final SupabaseService _supabaseService =
+      widget.supabaseService ?? SupabaseService();
+  late double _resolvedBreakdownLat;
+  late double _resolvedBreakdownLng;
+  late String _resolvedBreakdownAddress;
+  List<Map<String, dynamic>> _fallbackWorkshops = [];
+  bool _isLoadingFallbackWorkshops = false;
 
   @override
   void initState() {
     super.initState();
+    _resolvedBreakdownLat = widget.breakdownLat;
+    _resolvedBreakdownLng = widget.breakdownLng;
+    _resolvedBreakdownAddress = widget.breakdownAddress;
     _sonarController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -107,6 +121,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
     if (widget.existingRequestId != null) {
       _requestId = widget.existingRequestId;
+      _isResumedInFlight = true;
       _resumeExistingRequest();
     } else {
       _createAndDispatch();
@@ -128,13 +143,27 @@ class _DispatchScreenState extends State<DispatchScreen>
     _assignedPollTimer?.cancel();
     _mechanicTelemetryTimer?.cancel();
     _statusSubscription?.cancel();
+    _searchingStatusSubscription?.cancel();
     _assignedMapController = null;
     super.dispose();
   }
 
+  void _hydrateBreakdownLocation(Map<String, dynamic> req) {
+    final coords = GeometryUtils.parsePostgisPoint(req['breakdown_location']);
+    if (coords != null) {
+      _resolvedBreakdownLat = coords.$1;
+      _resolvedBreakdownLng = coords.$2;
+    }
+    final addr = req['breakdown_address']?.toString().trim();
+    if (addr != null && addr.isNotEmpty) {
+      _resolvedBreakdownAddress = addr;
+    }
+  }
+
   String get _formattedSearchLocation {
-    final addr = widget.breakdownAddress.trim();
-    final coordStr = '(${widget.breakdownLat.toStringAsFixed(4)}° N, ${widget.breakdownLng.toStringAsFixed(4)}° E)';
+    final addr = _resolvedBreakdownAddress.trim();
+    final coordStr =
+        '(${_resolvedBreakdownLat.toStringAsFixed(4)}° N, ${_resolvedBreakdownLng.toStringAsFixed(4)}° E)';
     if (addr.contains('•') || addr.startsWith('Roadside Position')) {
       final match = RegExp(r'^([A-Za-z\s]+ Region)\s*•').firstMatch(addr);
       final region = match?.group(1)?.trim();
@@ -191,9 +220,9 @@ class _DispatchScreenState extends State<DispatchScreen>
   Future<void> _createNewDispatch() async {
     try {
       final result = await _supabaseService.createServiceRequest(
-        breakdownLat: widget.breakdownLat,
-        breakdownLng: widget.breakdownLng,
-        breakdownAddress: widget.breakdownAddress,
+        breakdownLat: _resolvedBreakdownLat,
+        breakdownLng: _resolvedBreakdownLng,
+        breakdownAddress: _resolvedBreakdownAddress,
         vehicleType: widget.vehicleType,
         licensePlate: widget.licensePlate,
         faultType: widget.selectedFault,
@@ -211,6 +240,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
       if (_requestId != null && mounted) {
         _startTotalDispatchTimer();
+        _startSearchingStatusMonitoring();
         await _dispatchNextCandidate();
       }
     } catch (_) {
@@ -221,6 +251,8 @@ class _DispatchScreenState extends State<DispatchScreen>
   void _startTotalDispatchTimer() {
     _totalDispatchTimer?.cancel();
     _totalSearchSecondsElapsed = 0;
+    final maxSeconds = widget.totalDispatchTimeoutSecondsOverride ??
+        maxTotalDispatchTimeoutSeconds;
     _totalDispatchTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         setState(() {
@@ -229,18 +261,78 @@ class _DispatchScreenState extends State<DispatchScreen>
       } else {
         _totalSearchSecondsElapsed++;
       }
-      if (_totalSearchSecondsElapsed >= maxTotalDispatchTimeoutSeconds) {
+      if (_totalSearchSecondsElapsed >= maxSeconds) {
         timer.cancel();
-        _stopTimers();
-        if (mounted &&
-            (_phase == DispatchPhase.searching ||
-                _phase == DispatchPhase.offered)) {
-          setState(() {
-            _phase = DispatchPhase.exhausted;
-          });
+        if (_phase == DispatchPhase.searching ||
+            _phase == DispatchPhase.offered) {
+          _enterExhaustedState(
+            reason: 'Dispatch search timed out after $maxSeconds seconds',
+          );
         }
       }
     });
+  }
+
+  Future<void> _enterExhaustedState({required String reason}) async {
+    _stopTimers();
+    if (mounted) {
+      setState(() => _phase = DispatchPhase.exhausted);
+    }
+    if (_requestId != null) {
+      try {
+        await _supabaseService.cancelServiceRequest(
+          _requestId!,
+          reason: reason,
+        );
+      } catch (_) {}
+    }
+    await _loadExhaustedFallbackWorkshops();
+  }
+
+  Future<void> _loadExhaustedFallbackWorkshops() async {
+    if (!mounted) return;
+    setState(() => _isLoadingFallbackWorkshops = true);
+    final results = <Map<String, dynamic>>[];
+    try {
+      final workshops = await _supabaseService.listNearbyVerifiedWorkshops(
+        lat: _resolvedBreakdownLat,
+        lng: _resolvedBreakdownLng,
+      );
+      for (final w in workshops) {
+        final name = w['workshop_name']?.toString().trim();
+        if (name == null || name.isEmpty) continue;
+        results.add({
+          'name': name,
+          'address': w['workshop_address']?.toString() ?? 'Verified Workshop',
+          'distance_km': (w['distance_km'] as num?)?.toDouble(),
+          'is_on_duty': w['is_on_duty'] == true,
+          'verified': true,
+        });
+      }
+    } catch (_) {}
+    if (results.isEmpty) {
+      try {
+        final places = await GeocodingService.searchNearbyPlaces(
+          lat: _resolvedBreakdownLat,
+          lng: _resolvedBreakdownLng,
+        );
+        for (final p in places.where((e) => e.category == 'Workshop').take(4)) {
+          results.add({
+            'name': p.name,
+            'address': p.address,
+            'distance_km': p.distanceKm,
+            'is_on_duty': false,
+            'verified': false,
+          });
+        }
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _fallbackWorkshops = results.take(4).toList();
+        _isLoadingFallbackWorkshops = false;
+      });
+    }
   }
 
   String _formatDuration(int seconds) {
@@ -281,26 +373,56 @@ class _DispatchScreenState extends State<DispatchScreen>
       if (req['search_radius_km'] != null) {
         _searchRadiusKm = (req['search_radius_km'] as num).toDouble();
       }
+      _hydrateBreakdownLocation(req);
 
       final status = req['status'] as String?;
+      _isResumedInFlight = (status == 'searching');
+
       if (status == 'assigned' ||
           status == 'en_route' ||
           status == 'arrived' ||
           status == 'diagnosing' ||
           status == 'quote_pending' ||
-          status == 'servicing') {
+          status == 'servicing' ||
+          status == 'completed') {
         final mechanicId = req['mechanic_id'] as String?;
         if (mechanicId != null) {
-          await _onMechanicAssigned(mechanicId);
+          await _onMechanicAssigned(mechanicId, initialStatus: status);
           return;
         }
       }
 
       if (status == 'searching') {
         _startTotalDispatchTimer();
+        _startSearchingStatusMonitoring();
+        final activeStatus =
+            await _supabaseService.getActiveDispatchStatus(_requestId!);
+        if (activeStatus != null &&
+            activeStatus['has_active_offer'] == true &&
+            mounted) {
+          _candidateWorkshopName =
+              activeStatus['workshop_name'] as String?;
+          if (activeStatus['search_radius_km'] != null) {
+            _searchRadiusKm =
+                (activeStatus['search_radius_km'] as num).toDouble();
+          }
+          final remaining =
+              (activeStatus['remaining_seconds'] as num?)?.toInt() ?? 45;
+          setState(() {
+            _phase = DispatchPhase.offered;
+            _offerCountdown = remaining.clamp(1, 45);
+          });
+          _startOfferTimers();
+          return;
+        }
         await _dispatchNextCandidate();
       } else if (status == 'cancelled' && mounted) {
         setState(() => _phase = DispatchPhase.cancelled);
+      } else if (mounted) {
+        setState(() {
+          _phase = DispatchPhase.error;
+          _errorMessage = 'Unexpected request state: ${status ?? 'unknown'}.';
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -351,16 +473,9 @@ class _DispatchScreenState extends State<DispatchScreen>
             await _dispatchNextCandidate();
           }
         } else {
-          _stopTimers();
-          if (mounted) {
-            setState(() => _phase = DispatchPhase.exhausted);
-          }
-          if (_requestId != null) {
-            _supabaseService.cancelServiceRequest(
-              _requestId!,
-              reason: 'All mechanics within 15 km exhausted',
-            ).catchError((_) {});
-          }
+          await _enterExhaustedState(
+            reason: 'All mechanics within 15 km exhausted',
+          );
         }
       }
     } catch (e) {
@@ -375,9 +490,18 @@ class _DispatchScreenState extends State<DispatchScreen>
             return;
           }
         } else {
-          // If already active persists beyond 3 attempts, avoid infinite recursion
+          // Sync remaining countdown from server if possible; never leave countdown at <= 1
+          final activeStatus = _requestId != null
+              ? await _supabaseService.getActiveDispatchStatus(_requestId!)
+              : null;
+          final serverRemaining =
+              (activeStatus?['remaining_seconds'] as num?)?.toInt() ?? 0;
           if (mounted) {
-            setState(() => _phase = DispatchPhase.offered);
+            setState(() {
+              _phase = DispatchPhase.offered;
+              _offerCountdown =
+                  serverRemaining > 0 ? serverRemaining.clamp(5, 45) : 15;
+            });
             _startOfferTimers();
             return;
           }
@@ -390,6 +514,39 @@ class _DispatchScreenState extends State<DispatchScreen>
         });
       }
     }
+  }
+
+  void _startSearchingStatusMonitoring() {
+    _searchingStatusSubscription?.cancel();
+    if (_requestId == null) return;
+    _searchingStatusSubscription =
+        _supabaseService.streamServiceRequest(_requestId!).listen(
+      (list) async {
+        if (!mounted || list.isEmpty) return;
+        final req = list.first;
+        _hydrateBreakdownLocation(req);
+        final st = req['status'] as String?;
+        if (st == 'cancelled') {
+          _stopTimers();
+          if (mounted) setState(() => _phase = DispatchPhase.cancelled);
+          return;
+        }
+        if (st == 'assigned' ||
+            st == 'en_route' ||
+            st == 'arrived' ||
+            st == 'diagnosing' ||
+            st == 'quote_pending' ||
+            st == 'servicing' ||
+            st == 'completed') {
+          _stopTimers();
+          final mechanicId = req['mechanic_id'] as String?;
+          if (mechanicId != null && mounted) {
+            await _onMechanicAssigned(mechanicId, initialStatus: st);
+          }
+        }
+      },
+      onError: (_) {},
+    );
   }
 
   void _startOfferTimers() {
@@ -418,7 +575,13 @@ class _DispatchScreenState extends State<DispatchScreen>
       if (_requestId == null) return;
       final req = await _supabaseService.getServiceRequest(_requestId!);
       if (req != null) {
+        _hydrateBreakdownLocation(req);
         final st = req['status'] as String?;
+        if (st == 'cancelled') {
+          _stopTimers();
+          if (mounted) setState(() => _phase = DispatchPhase.cancelled);
+          return;
+        }
         if (st == 'assigned' ||
             st == 'en_route' ||
             st == 'arrived' ||
@@ -467,6 +630,8 @@ class _DispatchScreenState extends State<DispatchScreen>
     _totalDispatchTimer = null;
     _offerRetryTimer?.cancel();
     _offerRetryTimer = null;
+    _searchingStatusSubscription?.cancel();
+    _searchingStatusSubscription = null;
   }
 
   Future<void> _onMechanicAssigned(String mechanicId, {String? initialStatus}) async {
@@ -526,8 +691,8 @@ class _DispatchScreenState extends State<DispatchScreen>
       final routeResult = await GeocodingService.fetchDrivingRoute(
         fromLat: mechPos.latitude,
         fromLng: mechPos.longitude,
-        toLat: widget.breakdownLat,
-        toLng: widget.breakdownLng,
+        toLat: _resolvedBreakdownLat,
+        toLng: _resolvedBreakdownLng,
       );
       if (mounted) {
         setState(() {
@@ -1296,8 +1461,8 @@ class _DispatchScreenState extends State<DispatchScreen>
       distanceKm = GeometryUtils.calculateDistanceKm(
         _mechanicLat!,
         _mechanicLng!,
-        widget.breakdownLat,
-        widget.breakdownLng,
+        _resolvedBreakdownLat,
+        _resolvedBreakdownLng,
       );
     }
 
@@ -1423,13 +1588,13 @@ class _DispatchScreenState extends State<DispatchScreen>
               children: [
                 RoadixMapView(
                   initialCenter: RoadixGeoPoint(
-                    widget.breakdownLat,
-                    widget.breakdownLng,
+                    _resolvedBreakdownLat,
+                    _resolvedBreakdownLng,
                   ),
                   initialZoom: 14.0,
                   breakdownPoint: RoadixGeoPoint(
-                    widget.breakdownLat,
-                    widget.breakdownLng,
+                    _resolvedBreakdownLat,
+                    _resolvedBreakdownLng,
                   ),
                   mechanicPoint: (_mechanicLat != null && _mechanicLng != null)
                       ? RoadixGeoPoint(_mechanicLat!, _mechanicLng!)
@@ -1724,11 +1889,38 @@ class _DispatchScreenState extends State<DispatchScreen>
                 const SizedBox(height: 8),
                 _buildInfoRow('Vehicle', '${widget.vehicleType} (${widget.licensePlate})'),
                 const SizedBox(height: 8),
-                _buildInfoRow('Location', widget.breakdownAddress),
+                _buildInfoRow('Location', _resolvedBreakdownAddress),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          if (_currentServiceStatus == 'assigned') ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _cancelSearch,
+                icon: const Icon(
+                  Icons.cancel_outlined,
+                  size: 16,
+                  color: AppColors.caliperCrimson,
+                ),
+                label: const Text(
+                  'Cancel Assignment',
+                  style: TextStyle(
+                    color: AppColors.caliperCrimson,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.crimsonBorder),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
@@ -1767,7 +1959,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _buildExhaustedView() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1792,6 +1984,89 @@ class _DispatchScreenState extends State<DispatchScreen>
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.slateMuted, fontSize: 12),
             ),
+            if (_isLoadingFallbackWorkshops) ...[
+              const SizedBox(height: 16),
+              const CircularProgressIndicator(strokeWidth: 2),
+            ] else if (_fallbackWorkshops.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.cardWhite,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.slateBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Nearby Roadside Workshops',
+                      style: TextStyle(
+                        color: AppColors.chassisText,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final w in _fallbackWorkshops) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              w['verified'] == true
+                                  ? Icons.verified_outlined
+                                  : Icons.build_circle_outlined,
+                              size: 16,
+                              color: w['verified'] == true
+                                  ? AppColors.emeraldDark
+                                  : AppColors.slateMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    w['name']?.toString() ?? 'Workshop',
+                                    style: const TextStyle(
+                                      color: AppColors.chassisText,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    w['address']?.toString() ?? 'Dhaka',
+                                    style: const TextStyle(
+                                      color: AppColors.slateMuted,
+                                      fontSize: 10.5,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (w['distance_km'] != null)
+                              Text(
+                                '${(w['distance_km'] as num).toStringAsFixed(1)} km',
+                                style: const TextStyle(
+                                  color: AppColors.chassisText,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -1824,7 +2099,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                 onPressed: _cancelAndStartFresh,
                 icon: const Icon(Icons.refresh, size: 16, color: AppColors.chassisText),
                 label: const Text(
-                  'CANCEL & START FRESH DISPATCH',
+                  'RETRY SEARCH (NEW REQUEST)',
                   style: TextStyle(
                     color: AppColors.chassisText,
                     fontWeight: FontWeight.bold,

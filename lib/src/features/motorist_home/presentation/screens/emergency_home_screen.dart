@@ -6,6 +6,7 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/services/geocoding_service.dart';
 import '../../../../core/services/notifications_service.dart';
+import '../../../../core/utils/geometry_utils.dart';
 import '../../../../shared/widgets/roadix_avatar.dart';
 import '../../../../shared/widgets/roadix_pressable.dart';
 import '../../../activity/presentation/screens/activity_screen.dart';
@@ -681,6 +682,9 @@ class _EmergencyHomeScreenState extends ConsumerState<EmergencyHomeScreen>
                 HapticFeedback.selectionClick();
                 final snapshot = _activeRescueRequest!['vehicle_snapshot']
                     as Map<String, dynamic>?;
+                final coords = GeometryUtils.parsePostgisPoint(
+                  _activeRescueRequest!['breakdown_location'],
+                );
                 await Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => DispatchScreen(
@@ -693,6 +697,12 @@ class _EmergencyHomeScreenState extends ConsumerState<EmergencyHomeScreen>
                       symptoms: const [],
                       isHighPriority:
                           _activeRescueRequest!['is_high_priority'] == true,
+                      breakdownLat: coords?.$1 ?? 23.8759,
+                      breakdownLng: coords?.$2 ?? 90.3795,
+                      breakdownAddress:
+                          _activeRescueRequest!['breakdown_address']
+                                  as String? ??
+                              'Dhaka Region • Roadside Position',
                       existingRequestId: _activeRescueRequest!['id'] as String?,
                     ),
                   ),

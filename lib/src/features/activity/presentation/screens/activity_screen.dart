@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/services/invoice_pdf_service.dart';
+import '../../../../core/utils/geometry_utils.dart';
 import '../../../../shared/widgets/brand_logo.dart';
 import '../../../dispatch/presentation/screens/dispatch_screen.dart';
 
@@ -533,6 +534,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
                             onPressed: () {
                               HapticFeedback.lightImpact();
                               final snap = _activeRescue!['vehicle_snapshot'] as Map<String, dynamic>?;
+                              final coords = GeometryUtils.parsePostgisPoint(
+                                _activeRescue!['breakdown_location'],
+                              );
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => DispatchScreen(
@@ -541,6 +545,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
                                     licensePlate: snap?['plate'] ?? '',
                                     symptoms: const [],
                                     isHighPriority: _activeRescue!['is_high_priority'] == true,
+                                    breakdownLat: coords?.$1 ?? 23.8759,
+                                    breakdownLng: coords?.$2 ?? 90.3795,
+                                    breakdownAddress: _activeRescue!['breakdown_address'] as String? ??
+                                        'Dhaka Region • Roadside Position',
                                     existingRequestId: _activeRescue!['id'],
                                   ),
                                 ),
