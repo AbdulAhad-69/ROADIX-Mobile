@@ -628,6 +628,26 @@ void main() {
       expect(m12, contains('GET DIAGNOSTICS v_updated_rows = ROW_COUNT'));
       expect(m12, contains('Verification record not found for mechanic'));
 
+      // Profile & mechanic triggers both use SECURITY INVOKER + current_user = 'postgres' (zero GUC bypass)
+      final triggerStart = m12.indexOf('FUNCTION public.protect_profile_privileged_fields()');
+      final triggerEnd = m12.indexOf(r'$$;', triggerStart);
+      final triggerBody = m12.substring(triggerStart, triggerEnd);
+      expect(triggerBody, contains('SECURITY INVOKER'));
+      expect(triggerBody, isNot(contains('SECURITY DEFINER')));
+      expect(triggerBody, contains("current_user = 'postgres'"));
+      expect(triggerBody, contains('NEW.is_nid_verified = FALSE'));
+
+      final mechTriggerStart = m12.indexOf('FUNCTION public.protect_mechanic_privileged_fields()');
+      final mechTriggerEnd = m12.indexOf(r'$$;', mechTriggerStart);
+      final mechTriggerBody = m12.substring(mechTriggerStart, mechTriggerEnd);
+      expect(mechTriggerBody, contains('SECURITY INVOKER'));
+      expect(mechTriggerBody, isNot(contains('SECURITY DEFINER')));
+      expect(mechTriggerBody, contains("current_user = 'postgres'"));
+      expect(mechTriggerBody, contains('Verified NID and trade license approval are required before going on duty.'));
+
+      expect(m12, isNot(contains('roadix.internal_mechanic_sync')));
+      expect(m12, isNot(contains('set_config')));
+
       // Nearby workshop directory restricted to active motorists and admins
       expect(m12, contains("caller.role IN ('motorist'::public.user_role, 'admin'::public.user_role)"));
     });

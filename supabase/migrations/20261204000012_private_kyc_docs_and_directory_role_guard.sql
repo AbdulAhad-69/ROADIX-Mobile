@@ -5,8 +5,9 @@
 --    `rejection_reason` to `public.mechanic_verifications`, preserving existing rows.
 -- 2. Removes direct client INSERT/UPDATE/DELETE grants and policies on
 --    `public.mechanic_verifications`; keeps SELECT isolated to owner or admin.
--- 3. Updates `protect_profile_privileged_fields` so `submit_mechanic_verification`
---    can reset `profiles.is_nid_verified = FALSE` on resubmission (never TRUE).
+-- 3. Updates `protect_profile_privileged_fields` and `protect_mechanic_privileged_fields`
+--    to `SECURITY INVOKER`, removing custom GUC bypasses in favor of unforgeable
+--    `current_user = 'postgres'` execution-identity checks.
 -- 4. Updates `submit_mechanic_verification` to enforce active mechanic/admin role,
 --    10-17 digit numeric NID validation, private `<auth.uid()>/...` folder &
 --    real `storage.objects` existence/ownership checks in `mechanic-verifications`,
@@ -45,11 +46,12 @@ REVOKE ALL ON TABLE public.mechanic_verifications FROM PUBLIC, anon, authenticat
 GRANT SELECT ON TABLE public.mechanic_verifications TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mechanic_verifications TO service_role;
 
--- 2. Allow internal RPC resubmission to downgrade `profiles.is_nid_verified` to FALSE
+-- 2. Harden trigger as `SECURITY INVOKER` and restrict `is_nid_verified = FALSE`
+--    downgrades to internal `postgres`-owned SECURITY DEFINER RPC execution only.
 CREATE OR REPLACE FUNCTION public.protect_profile_privileged_fields()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
@@ -66,7 +68,7 @@ BEGIN
         IF NEW.is_nid_verified IS DISTINCT FROM OLD.is_nid_verified
            AND NOT (
                NEW.is_nid_verified = FALSE
-               AND current_setting('roadix.internal_mechanic_sync', TRUE) = 'on'
+               AND current_user = 'postgres'
            ) THEN
             RAISE EXCEPTION 'Unauthorized: Non-admin users cannot alter NID verification status.';
         END IF;
@@ -81,6 +83,41 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.protect_profile_privileged_fields() FROM PUBLIC, anon, authenticated;
+
+-- 2b. Harden `mechanic_profiles` trigger identically (`SECURITY INVOKER` + `current_user = 'postgres'`)
+CREATE OR REPLACE FUNCTION public.protect_mechanic_privileged_fields()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF public.is_admin()
+       OR current_user = 'postgres' THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.profile_id IS DISTINCT FROM OLD.profile_id THEN
+        RAISE EXCEPTION 'Unauthorized: mechanic profile ID cannot change.';
+    END IF;
+    IF NEW.is_verified IS DISTINCT FROM OLD.is_verified THEN
+        RAISE EXCEPTION 'Unauthorized: only administrators can alter mechanic verification status.';
+    END IF;
+    IF NEW.rating IS DISTINCT FROM OLD.rating OR NEW.total_rescues IS DISTINCT FROM OLD.total_rescues THEN
+        RAISE EXCEPTION 'Unauthorized: mechanic trust metrics are server-managed.';
+    END IF;
+    IF NEW.is_on_duty = TRUE AND COALESCE(NEW.is_verified, FALSE) = FALSE THEN
+        RAISE EXCEPTION 'Verified NID and trade license approval are required before going on duty.';
+    END IF;
+
+    NEW.updated_at := now();
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.protect_mechanic_privileged_fields() FROM PUBLIC, anon, authenticated;
 
 -- 3. Replace 4-arg RPC signature cleanly with hardened 5-arg RPC
 DROP FUNCTION IF EXISTS public.submit_mechanic_verification(TEXT, TEXT, TEXT, TEXT);
@@ -223,8 +260,6 @@ BEGIN
     RETURNING profile_id INTO v_id;
 
     -- Resubmission must immediately revoke active verified & on-duty state
-    PERFORM set_config('roadix.internal_mechanic_sync', 'on', TRUE);
-
     UPDATE public.mechanic_profiles
     SET is_verified = FALSE,
         is_on_duty = FALSE,
@@ -329,8 +364,6 @@ BEGIN
             RAISE EXCEPTION 'Cannot approve verification: one or more required verification documents are missing from private storage.';
         END IF;
     END IF;
-
-    PERFORM set_config('roadix.internal_mechanic_sync', 'on', TRUE);
 
     -- Update verification record FIRST; abort before touching profiles/mechanic_profiles if it fails
     UPDATE public.mechanic_verifications
