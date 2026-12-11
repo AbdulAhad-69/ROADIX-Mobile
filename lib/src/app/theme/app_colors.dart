@@ -32,4 +32,13 @@ class AppColors {
   static const Color bkashPink = Color(0xFFE2136E);
   static const Color bkashPrimary = bkashPink;
   static const Color bkashDeep = bkashCrimson;
+
+  // Field Mechanic Industrial Palette (SRS §2.3, §3.3.1, NFR-09 WCAG AAA >= 7.0:1)
+  static const Color asphaltBg = Color(0xFF1E293B); // Deep Asphalt
+  static const Color asphaltSurface = Color(0xFF0F172A); // Elevated Industrial Card
+  static const Color steelBorder = Color(0xFF334155); // Steel Border
+  static const Color hazardAmber = Color(0xFFD97706); // SRS Safety Hazard Amber
+  static const Color hazardAmberBright = Color(0xFFFBBF24); // >= 8.5:1 on #1E293B
+  static const Color industrialTextPrimary = Color(0xFFF8FAFC); // >= 14.0:1 on #1E293B
+  static const Color industrialTextSecondary = Color(0xFFCBD5E1); // >= 9.7:1 on #1E293B
 }

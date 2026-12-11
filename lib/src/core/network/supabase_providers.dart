@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/auth_account_context.dart';
 import 'supabase_service.dart';
 
 /// Provides the active Supabase client instance.
@@ -39,4 +40,14 @@ final userRoleProvider = FutureProvider<String?>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return null;
   return SupabaseService().getUserRole();
+});
+
+/// Server-validated account state provider (`role`, `isActive`, `isAnonymous`,
+/// mechanic profile & verification state). UI hint only; backend RLS/RPCs remain
+/// authoritative.
+final authAccountContextProvider =
+    FutureProvider<AuthAccountContext?>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return null;
+  return SupabaseService().getAccountContext();
 });

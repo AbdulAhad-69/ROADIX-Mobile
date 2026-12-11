@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/config/app_config.dart';
-import '../../features/emergency_triage/application/triage_controller.dart';
+import '../models/auth_account_context.dart';
 import '../services/cloudinary_service.dart';
 import '../utils/geometry_utils.dart';
 import '../utils/phone_utils.dart';
@@ -102,8 +102,29 @@ class SupabaseService {
     );
   }
 
+  static final List<VoidCallback> _signOutCallbacks = <VoidCallback>[];
+
+  /// Registers a feature-level cleanup hook invoked on [signOut] without
+  /// coupling core networking to feature modules.
+  static void registerSignOutCallback(VoidCallback callback) {
+    if (!_signOutCallbacks.contains(callback)) {
+      _signOutCallbacks.add(callback);
+    }
+  }
+
+  /// Unregisters a previously registered sign-out cleanup callback.
+  static void unregisterSignOutCallback(VoidCallback callback) {
+    _signOutCallbacks.remove(callback);
+  }
+
   Future<void> signOut() async {
-    TriageController.clearCachedDraft();
+    for (final callback in List<VoidCallback>.of(_signOutCallbacks)) {
+      try {
+        callback();
+      } catch (e) {
+        debugPrint('SupabaseService.signOut callback error: $e');
+      }
+    }
     try {
       await _auth.signOut(scope: SignOutScope.local).timeout(
             const Duration(milliseconds: 250),
@@ -114,25 +135,126 @@ class SupabaseService {
     }
   }
 
-  /// Reads the authoritative role from `public.profiles` (protected by DB trigger)
-  /// or server-issued `app_metadata`. Never trusts client-mutable `user_metadata`.
-  Future<String?> getUserRole() async {
+  /// Reads the authenticated user's validated account state from the Phase 2
+  /// canonical `public.get_my_account_context()` RPC.
+  ///
+  /// Falls back to reading `public.profiles` + `public.mechanic_profiles` ONLY
+  /// when the RPC does not exist yet on a pre-Migration-13 backend (PostgREST
+  /// `PGRST202` / PostgreSQL `42883`). Fails closed (`role: unknown`,
+  /// `isActive: false`, `sessionValid: false`) on any other error or missing
+  /// profile. Never trusts client-mutable metadata or JWT `app_metadata`.
+  Future<AuthAccountContext?> getAccountContext() async {
     final user = currentUser;
     if (user == null) return null;
 
-    final appRole = user.appMetadata['user_role']?.toString() ??
-        user.appMetadata['role']?.toString();
     try {
-      final res = await client
+      final rpcResult = await client.rpc('get_my_account_context');
+      if (rpcResult is Map) {
+        return AuthAccountContext.fromMap(
+          Map<String, dynamic>.from(rpcResult),
+        );
+      }
+      return AuthAccountContext(
+        userId: user.id,
+        role: RoadixAccountRole.unknown,
+        isActive: false,
+        isAnonymous: user.isAnonymous,
+        sessionValid: false,
+      );
+    } on PostgrestException catch (e) {
+      final rpcMissing = e.code == 'PGRST202' ||
+          e.code == '42883' ||
+          e.message.contains('get_my_account_context');
+      if (!rpcMissing) {
+        debugPrint('SupabaseService.getAccountContext RPC error: ${e.message}');
+        return AuthAccountContext(
+          userId: user.id,
+          role: RoadixAccountRole.unknown,
+          isActive: false,
+          isAnonymous: user.isAnonymous,
+          sessionValid: false,
+        );
+      }
+      // Pre-Migration-13 compatibility fallback (removed once Migration 13 is deployed).
+      return _fallbackGetAccountContextFromTables(user);
+    } catch (e) {
+      debugPrint('SupabaseService.getAccountContext error: $e');
+      return AuthAccountContext(
+        userId: user.id,
+        role: RoadixAccountRole.unknown,
+        isActive: false,
+        isAnonymous: user.isAnonymous,
+        sessionValid: false,
+      );
+    }
+  }
+
+  Future<AuthAccountContext> _fallbackGetAccountContextFromTables(
+    User user,
+  ) async {
+    try {
+      final profile = await client
           .from('profiles')
-          .select('role')
+          .select('id, role, is_active, is_nid_verified')
           .eq('id', user.id)
           .maybeSingle();
-      return res?['role']?.toString() ?? appRole;
+
+      if (profile == null) {
+        return AuthAccountContext(
+          userId: user.id,
+          role: RoadixAccountRole.unknown,
+          isActive: false,
+          isAnonymous: user.isAnonymous,
+          sessionValid: false,
+        );
+      }
+
+      final parsedRole =
+          RoadixAccountRole.fromWireValue(profile['role']?.toString());
+      var hasMechanicProfile = false;
+      var mechanicVerified = false;
+      String? workshopName;
+
+      if (parsedRole == RoadixAccountRole.mechanic) {
+        final mechanic = await client
+            .from('mechanic_profiles')
+            .select('profile_id, is_verified, workshop_name')
+            .eq('profile_id', user.id)
+            .maybeSingle();
+        if (mechanic != null) {
+          hasMechanicProfile = true;
+          mechanicVerified = mechanic['is_verified'] == true;
+          workshopName = mechanic['workshop_name']?.toString();
+        }
+      }
+
+      return AuthAccountContext(
+        userId: user.id,
+        role: parsedRole,
+        isActive: profile['is_active'] == true,
+        isAnonymous: user.isAnonymous,
+        isNidVerified: profile['is_nid_verified'] == true,
+        hasMechanicProfile: hasMechanicProfile,
+        mechanicVerified: mechanicVerified,
+        workshopName: workshopName,
+      );
     } catch (e) {
-      debugPrint('SupabaseService.getUserRole error: $e');
-      return appRole;
+      debugPrint('SupabaseService._fallbackGetAccountContextFromTables error: $e');
+      return AuthAccountContext(
+        userId: user.id,
+        role: RoadixAccountRole.unknown,
+        isActive: false,
+        isAnonymous: user.isAnonymous,
+        sessionValid: false,
+      );
     }
+  }
+
+  /// Reads the authoritative canonical role via [getAccountContext].
+  /// Never trusts client-mutable `user_metadata` or JWT `app_metadata`.
+  Future<String?> getUserRole() async {
+    final ctx = await getAccountContext();
+    return ctx?.rawRole;
   }
 
   Future<void> createOrUpdateProfile({

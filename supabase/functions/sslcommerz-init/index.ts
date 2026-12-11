@@ -1,15 +1,70 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const corsHeaders = {
+export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-Deno.serve(async (req: Request) => {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const GATEWAY_TIMEOUT_MS = 15_000;
+
+export interface SslcommerzInitDeps {
+  createSupabaseClient?: typeof createClient;
+  fetchFn?: typeof fetch;
+  getEnv?: (key: string) => string | undefined;
+  timeoutMs?: number;
+}
+
+function isTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+function isValidHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function handleSslcommerzInit(
+  req: Request,
+  deps: SslcommerzInitDeps = {},
+): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return Response.json({ error: "Method not allowed." }, { status: 405, headers: corsHeaders });
+  }
+
+  const createSupabaseClient = deps.createSupabaseClient ?? createClient;
+  const fetchFn = deps.fetchFn ?? fetch;
+  const getEnv = deps.getEnv ?? ((key: string) => Deno.env.get(key));
+  const timeoutMs = deps.timeoutMs ?? GATEWAY_TIMEOUT_MS;
+
+  let adminClient: ReturnType<typeof createClient> | null = null;
+  let createdTxId: string | null = null;
+  let txMarkedFailed = false;
+
+  const markTransactionFailed = async (): Promise<void> => {
+    if (!adminClient || !createdTxId || txMarkedFailed) return;
+    txMarkedFailed = true;
+    try {
+      await adminClient
+        .from("transactions")
+        .update({ status: "failed" })
+        .eq("id", createdTxId)
+        .eq("status", "pending");
+    } catch {
+      // Best-effort cleanup; never expose internal errors or mask gateway status.
+    }
+  };
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -17,21 +72,21 @@ Deno.serve(async (req: Request) => {
       return Response.json({ error: "Missing Authorization header." }, { status: 401, headers: corsHeaders });
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const storeId = Deno.env.get("SSLCOMMERZ_STORE_ID") ?? "";
-    const storePasswd = Deno.env.get("SSLCOMMERZ_STORE_PASSWD") ?? "";
-    const isSandbox = (Deno.env.get("SSLCOMMERZ_IS_SANDBOX") ?? "true").toLowerCase() === "true";
+    const supabaseUrl = getEnv("SUPABASE_URL") ?? "";
+    const anonKey = getEnv("SUPABASE_ANON_KEY") ?? "";
+    const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const storeId = getEnv("SSLCOMMERZ_STORE_ID") ?? "";
+    const storePasswd = getEnv("SSLCOMMERZ_STORE_PASSWD") ?? "";
+    const isSandbox = (getEnv("SSLCOMMERZ_IS_SANDBOX") ?? "true").toLowerCase() === "true";
 
-    if (!storeId || !storePasswd) {
+    if (!supabaseUrl || !anonKey || !serviceRoleKey || !storeId || !storePasswd) {
       return Response.json(
         { error: "SSLCommerz gateway secrets are not configured on Edge Function." },
         { status: 503, headers: corsHeaders },
       );
     }
 
-    const userClient = createClient(supabaseUrl, anonKey, {
+    const userClient = createSupabaseClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });
     const { data: { user }, error: userError } = await userClient.auth.getUser();
@@ -39,15 +94,36 @@ Deno.serve(async (req: Request) => {
       return Response.json({ error: "Unauthorized session." }, { status: 401, headers: corsHeaders });
     }
 
-    const body = await req.json();
-    const requestId = String(body.request_id ?? "").trim();
-    const quotationId = String(body.quotation_id ?? "").trim();
-    const paymentMethod = String(body.payment_method ?? "SSLCommerz-Online").trim();
-    if (!requestId) {
-      return Response.json({ error: "request_id is required." }, { status: 400, headers: corsHeaders });
+    // Server-side canonical account status, role, and active-session enforcement.
+    const { data: ctx, error: ctxErr } = await userClient.rpc("get_my_account_context");
+    if (ctxErr || !ctx || ctx.is_active !== true || ctx.session_valid !== true) {
+      return Response.json(
+        { error: "Account is inactive or session has been revoked." },
+        { status: 403, headers: corsHeaders },
+      );
+    }
+    if (ctx.role !== "motorist") {
+      return Response.json(
+        { error: "Only motorist accounts may initiate rescue payments." },
+        { status: 403, headers: corsHeaders },
+      );
     }
 
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return Response.json({ error: "Invalid JSON request body." }, { status: 400, headers: corsHeaders });
+    }
+    const requestId = String(body.request_id ?? "").trim();
+    const quotationId = String(body.quotation_id ?? "").trim();
+    const paymentMethod = String(body.payment_method ?? "SSLCommerz-Online").trim().slice(0, 64) || "SSLCommerz-Online";
+    if (!UUID_REGEX.test(requestId)) {
+      return Response.json({ error: "Valid request_id UUID is required." }, { status: 400, headers: corsHeaders });
+    }
+    if (quotationId && !UUID_REGEX.test(quotationId)) {
+      return Response.json({ error: "Invalid quotation_id UUID." }, { status: 400, headers: corsHeaders });
+    }
+
+    adminClient = createSupabaseClient(supabaseUrl, serviceRoleKey);
     const { data: sr, error: srErr } = await adminClient
       .from("service_requests")
       .select("id, motorist_id, status, request_code")
@@ -58,6 +134,20 @@ Deno.serve(async (req: Request) => {
     }
     if (sr.status !== "servicing" && sr.status !== "completed") {
       return Response.json({ error: "Request must be in servicing or completed state for payment." }, { status: 409, headers: corsHeaders });
+    }
+
+    // Prevent duplicate payment initiation after completed settlement.
+    const { data: existingPaid } = await adminClient
+      .from("transactions")
+      .select("id")
+      .eq("request_id", requestId)
+      .eq("status", "completed")
+      .limit(1);
+    if (existingPaid && existingPaid.length > 0) {
+      return Response.json(
+        { error: "Service request has already been settled." },
+        { status: 409, headers: corsHeaders },
+      );
     }
 
     const quoteQuery = adminClient
@@ -80,6 +170,9 @@ Deno.serve(async (req: Request) => {
 
     const tranId = `RDX-${isSandbox ? "SBX" : "LIVE"}-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
     const amount = Number(quote.total_amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return Response.json({ error: "Accepted quotation amount is invalid." }, { status: 409, headers: corsHeaders });
+    }
 
     const { data: tx, error: txErr } = await adminClient
       .from("transactions")
@@ -94,9 +187,10 @@ Deno.serve(async (req: Request) => {
       })
       .select("id")
       .single();
-    if (txErr || !tx) {
+    if (txErr || !tx?.id) {
       return Response.json({ error: "Could not create pending transaction record." }, { status: 500, headers: corsHeaders });
     }
+    createdTxId = String(tx.id);
 
     const ipnUrl = `${supabaseUrl}/functions/v1/sslcommerz-ipn`;
     const sessionUrl = isSandbox
@@ -125,32 +219,96 @@ Deno.serve(async (req: Request) => {
       product_profile: "general",
     });
 
-    const gatewayResp = await fetch(sessionUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-    });
-    const gatewayJson = await gatewayResp.json();
-    if (gatewayJson.status !== "SUCCESS" || !gatewayJson.GatewayPageURL) {
-      await adminClient.from("transactions").update({ status: "failed" }).eq("id", tx.id);
+    // Enforce a strict 15-second timeout across both gateway connection and body read.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    let gatewayResp: Response;
+    let rawGatewayBody: string;
+    try {
+      gatewayResp = await fetchFn(sessionUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+        signal: controller.signal,
+      });
+      rawGatewayBody = await gatewayResp.text();
+    } catch (gatewayErr) {
+      await markTransactionFailed();
+      if (timedOut || isTimeoutError(gatewayErr)) {
+        return Response.json(
+          { error: "Payment gateway timed out. Please try again shortly." },
+          { status: 504, headers: corsHeaders },
+        );
+      }
       return Response.json(
-        { error: gatewayJson.failedreason ?? "SSLCommerz gateway initiation failed." },
+        { error: "Unable to reach payment gateway. Please try again shortly." },
+        { status: 502, headers: corsHeaders },
+      );
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+
+    if (!gatewayResp.ok) {
+      await markTransactionFailed();
+      return Response.json(
+        { error: "Payment gateway returned an unexpected error. Please try again shortly." },
+        { status: 502, headers: corsHeaders },
+      );
+    }
+
+    let gatewayJson: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(rawGatewayBody);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        gatewayJson = parsed as Record<string, unknown>;
+      }
+    } catch {
+      gatewayJson = null;
+    }
+
+    if (!gatewayJson) {
+      await markTransactionFailed();
+      return Response.json(
+        { error: "Payment gateway returned an invalid response. Please try again shortly." },
+        { status: 502, headers: corsHeaders },
+      );
+    }
+
+    const gatewayStatus = String(gatewayJson.status ?? "");
+    const gatewayPageUrl = String(gatewayJson.GatewayPageURL ?? "").trim();
+    if (gatewayStatus !== "SUCCESS" || !gatewayPageUrl || !isValidHttpsUrl(gatewayPageUrl)) {
+      await markTransactionFailed();
+      return Response.json(
+        { error: "Payment gateway declined the payment initialization request." },
         { status: 502, headers: corsHeaders },
       );
     }
 
     return Response.json(
       {
-        transaction_id: tx.id,
+        transaction_id: createdTxId,
         gateway_transaction_id: tranId,
-        session_key: gatewayJson.sessionkey ?? "",
-        gateway_page_url: gatewayJson.GatewayPageURL,
+        session_key: String(gatewayJson.sessionkey ?? ""),
+        gateway_page_url: gatewayPageUrl,
         amount,
         currency: "BDT",
       },
       { status: 200, headers: corsHeaders },
     );
-  } catch (err) {
-    return Response.json({ error: String(err) }, { status: 500, headers: corsHeaders });
+  } catch {
+    await markTransactionFailed();
+    return Response.json(
+      { error: "Internal error while initiating payment session." },
+      { status: 500, headers: corsHeaders },
+    );
   }
-});
+}
+
+if (typeof Deno !== "undefined") {
+  Deno.serve((req: Request) => handleSslcommerzInit(req));
+}

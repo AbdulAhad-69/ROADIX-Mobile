@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app/app.dart';
 import 'src/app/config/app_config.dart';
+import 'src/features/emergency_triage/application/triage_controller.dart';
 
 /// Top-level Supabase client accessor.
 SupabaseClient get supabase => Supabase.instance.client;
@@ -26,6 +27,8 @@ Future<void> main() async {
     // ignore: deprecated_member_use
     anonKey: AppConfig.supabaseAnonKey,
   );
+
+  TriageController.registerSignOutCleanup();
 
   runApp(
     const ProviderScope(

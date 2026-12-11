@@ -7,6 +7,7 @@ import '../../../../app/router/route_guards.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../mechanic/presentation/screens/mechanic_home_screen.dart';
 import '../../../motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'account_status_screen.dart';
 import 'login_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -43,9 +44,17 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
     final db = SupabaseService();
     if (db.currentSession != null) {
-      final role = await db.getUserRole();
+      final ctx = await db.getAccountContext();
       if (!mounted) return;
-      if (role == 'mechanic') {
+      if (ctx == null || !ctx.canAccessMobileExperience) {
+        navigateRoot(
+          context,
+          route: AppRoutes.accountStatus,
+          fallbackWidget: AccountStatusScreen(accountContext: ctx),
+        );
+        return;
+      }
+      if (ctx.isActiveMechanic) {
         navigateRoot(
           context,
           route: AppRoutes.mechanic,

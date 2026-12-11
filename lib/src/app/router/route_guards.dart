@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/models/auth_account_context.dart';
 import 'app_routes.dart';
 
-/// Pure, testable route guard calculator enforcing authentication and server-backed
-/// role isolation across Motorist and Mechanic flows.
+/// Pure, testable route guard calculator enforcing authentication, account
+/// status, guest SOS boundaries, and strict Motorist vs Mechanic isolation.
+///
+/// Client-side guards provide immediate UX isolation; backend RLS, RPCs,
+/// Storage policies, and Edge Functions remain the authoritative boundary.
 String? computeAuthRedirect({
   required String currentPath,
   required bool isSignedIn,
   required String? userRole,
+  AuthAccountContext? accountContext,
 }) {
   if (currentPath == AppRoutes.root) return AppRoutes.splash;
 
@@ -15,14 +20,70 @@ String? computeAuthRedirect({
     return AppRoutes.publicPaths.contains(currentPath) ? null : AppRoutes.login;
   }
 
-  // Wait on splash or resolve post-login destination only once server role is loaded
-  // when already authenticated; default non-mechanic authenticated users to motorist home.
-  final isMechanic = userRole == 'mechanic';
+  // Canonical server-validated AccountContext path (Phase 2/3).
+  if (accountContext != null) {
+    // Fail closed for suspended, revoked, admin, anonymous-mechanic, or unknown accounts.
+    if (!accountContext.canAccessMobileExperience) {
+      if (currentPath == AppRoutes.accountStatus ||
+          currentPath == AppRoutes.splash) {
+        return null;
+      }
+      return AppRoutes.accountStatus;
+    }
+
+    // Active verified/unverified Mechanic: strictly confined to Mechanic shell.
+    if (accountContext.isActiveMechanic) {
+      if (currentPath == AppRoutes.splash) return null;
+      if (AppRoutes.isMechanicRoute(currentPath)) return null;
+      return AppRoutes.mechanic;
+    }
+
+    // Anonymous Guest Motorist: allowed emergency SOS & rescue dispatch routes only.
+    if (accountContext.isGuestMotorist) {
+      if (currentPath == AppRoutes.splash) return null;
+      if (currentPath == AppRoutes.login ||
+          currentPath == AppRoutes.accountStatus ||
+          AppRoutes.isMechanicRoute(currentPath) ||
+          AppRoutes.isRegisteredMotoristOnlyRoute(currentPath)) {
+        return AppRoutes.home;
+      }
+      return null;
+    }
+
+    // Registered Active Motorist: strictly confined to Motorist shell.
+    if (accountContext.isRegisteredMotorist) {
+      if (currentPath == AppRoutes.splash) return null;
+      if (currentPath == AppRoutes.login ||
+          currentPath == AppRoutes.accountStatus ||
+          AppRoutes.isMechanicRoute(currentPath)) {
+        return AppRoutes.home;
+      }
+      return null;
+    }
+
+    return AppRoutes.accountStatus;
+  }
+
+  // Fallback when only lightweight role string is supplied (e.g. during cold
+  // start before context finishes hydrating or legacy unit tests).
+  final parsedRole = RoadixAccountRole.fromWireValue(userRole);
+  if (parsedRole == RoadixAccountRole.admin) {
+    return currentPath == AppRoutes.accountStatus ||
+            currentPath == AppRoutes.splash
+        ? null
+        : AppRoutes.accountStatus;
+  }
+
+  final isMechanic = parsedRole == RoadixAccountRole.mechanic;
   final targetHome = isMechanic ? AppRoutes.mechanic : AppRoutes.home;
 
   if (currentPath == AppRoutes.login) return targetHome;
 
-  if (currentPath == AppRoutes.mechanic && !isMechanic) {
+  if (isMechanic && AppRoutes.isMotoristRoute(currentPath)) {
+    return AppRoutes.mechanic;
+  }
+
+  if (!isMechanic && AppRoutes.isMechanicRoute(currentPath)) {
     return AppRoutes.home;
   }
 

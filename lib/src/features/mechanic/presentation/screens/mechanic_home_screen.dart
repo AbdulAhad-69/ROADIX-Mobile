@@ -15,7 +15,6 @@ import '../../../../core/utils/geometry_utils.dart';
 import '../../../../core/utils/phone_utils.dart';
 import '../../../../shared/widgets/roadix_map_view.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
-import '../../../motorist_home/presentation/screens/emergency_home_screen.dart';
 import '../widgets/mechanic_earnings_history_sheet.dart';
 import '../widgets/mechanic_quote_sheet.dart';
 import '../widgets/mechanic_verification_card.dart';
@@ -708,17 +707,14 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.cardWhite,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.chassisText),
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            } else {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => const EmergencyHomeScreen()),
-              );
-            }
-          },
+        automaticallyImplyLeading: false,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 12),
+          child: Icon(
+            Icons.build_circle_outlined,
+            color: AppColors.hazardAmber,
+            size: 26,
+          ),
         ),
         title: Text(
           workshopName,

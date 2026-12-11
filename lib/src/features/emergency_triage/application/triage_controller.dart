@@ -1,11 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/supabase_service.dart';
 import '../domain/models/triage_state.dart';
 
 /// StateNotifier that preserves emergency triage inputs across the multi-step wizard.
 class TriageController extends StateNotifier<TriageState> {
-  TriageController() : super(const TriageState());
+  TriageController() : super(const TriageState()) {
+    registerSignOutCleanup();
+  }
 
   static Map<String, dynamic>? _draftCache;
+
+  /// Registers draft cleanup with [SupabaseService] so core networking never
+  /// depends on feature modules.
+  static void registerSignOutCleanup() {
+    SupabaseService.registerSignOutCallback(clearCachedDraft);
+  }
 
   /// Clears cached draft on sign-out to prevent cross-account draft leakage.
   static void clearCachedDraft() => _draftCache = null;

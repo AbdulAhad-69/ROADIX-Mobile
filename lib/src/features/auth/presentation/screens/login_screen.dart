@@ -12,6 +12,7 @@ import '../../../../app/router/route_guards.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../mechanic/presentation/screens/mechanic_home_screen.dart';
 import '../../../motorist_home/presentation/screens/emergency_home_screen.dart';
+import 'account_status_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -65,10 +66,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final user = db.currentUser;
     if (user == null) return;
 
-    var role = await db.getUserRole();
-    if (role == null) {
+    var ctx = await db.getAccountContext();
+    // Only bootstrap a missing profile row on initial sign-up / OAuth when no
+    // profile exists yet; never override an active, suspended, or admin record.
+    if (ctx == null || (ctx.isUnknownOrIncomplete && !ctx.isAdmin)) {
       final assignedRole =
-          (_isSignUp && _selectedRole == 'mechanic') ? 'mechanic' : 'motorist';
+          (_isSignUp && _selectedRole == 'mechanic' && !user.isAnonymous)
+              ? 'mechanic'
+              : 'motorist';
       final meta = user.userMetadata;
       final fullName = meta?['full_name'] as String? ??
           meta?['name'] as String? ??
@@ -84,12 +89,22 @@ class _LoginScreenState extends State<LoginScreen> {
               meta?['picture']?.toString(),
         );
       } catch (_) {}
-      role = await db.getUserRole() ?? assignedRole;
+      ctx = await db.getAccountContext();
     }
 
     if (!mounted || _hasNavigated) return;
     _hasNavigated = true;
-    if (role == 'mechanic') {
+
+    if (ctx == null || !ctx.canAccessMobileExperience) {
+      navigateRoot(
+        context,
+        route: AppRoutes.accountStatus,
+        fallbackWidget: AccountStatusScreen(accountContext: ctx),
+      );
+      return;
+    }
+
+    if (ctx.isActiveMechanic) {
       navigateRoot(
         context,
         route: AppRoutes.mechanic,
@@ -565,8 +580,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
 
                         if (_isSignUp) ...[
+                          const Text(
+                            'Choose your account role (one role per account)',
+                            style: TextStyle(
+                              color: AppColors.slateMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Container(
-                            margin: const EdgeInsets.only(bottom: 12),
+                            margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               color: AppColors.porcelainBg,
@@ -592,6 +616,38 @@ class _LoginScreenState extends State<LoginScreen> {
                                       setState(() => _selectedRole = 'mechanic'),
                                 ),
                               ],
+                            ),
+                          ),
+                          Container(
+                            key: const Key('signup_role_guidance'),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _selectedRole == 'mechanic'
+                                  ? AppColors.asphaltBg
+                                  : AppColors.porcelainBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _selectedRole == 'mechanic'
+                                    ? AppColors.steelBorder
+                                    : AppColors.slateBorder,
+                              ),
+                            ),
+                            child: Text(
+                              _selectedRole == 'mechanic'
+                                  ? 'Mechanic accounts access the workshop dispatch console, NID & trade-license KYC, and earnings. Email & password registration is required.'
+                                  : 'Motorist accounts request roadside rescue, track live mechanic ETA, and manage vehicles & payment wallets.',
+                              style: TextStyle(
+                                color: _selectedRole == 'mechanic'
+                                    ? AppColors.industrialTextPrimary
+                                    : AppColors.slateMuted,
+                                fontSize: 11.5,
+                                height: 1.4,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                           TextField(
@@ -699,33 +755,35 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  SizedBox(
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      onPressed: _isLoading ? null : _handleGoogleSignIn,
-                      icon: _activeAction == 'google'
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const BrandLogo(brand: 'google', size: 20),
-                      label: const Text(
-                        'Continue with Google',
-                        style: TextStyle(
-                          color: AppColors.chassisText,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
+                  if (!(_isSignUp && _selectedRole == 'mechanic'))
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        key: const Key('google_signin_btn'),
+                        onPressed: _isLoading ? null : _handleGoogleSignIn,
+                        icon: _activeAction == 'google'
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const BrandLogo(brand: 'google', size: 20),
+                        label: const Text(
+                          'Continue with Google',
+                          style: TextStyle(
+                            color: AppColors.chassisText,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.cardWhite,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: AppColors.cardWhite,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -74,11 +74,12 @@ void main() {
       }
     });
 
-    test('AppRouter never trusts client-editable userMetadata for role authorization', () {
+    test('AppRouter relies strictly on canonical getAccountContext (never userMetadata or appMetadata)', () {
       final routerSource =
           File('lib/src/app/router/app_router.dart').readAsStringSync();
       expect(routerSource.contains('userMetadata'), isFalse);
-      expect(routerSource.contains('appMetadata'), isTrue);
+      expect(routerSource.contains('appMetadata'), isFalse);
+      expect(routerSource.contains('getAccountContext'), isTrue);
     });
 
     test('Web-critical services avoid dart:io HttpClient and guard mobile File paths with kIsWeb', () {

@@ -6,7 +6,6 @@ import '../../../../core/network/supabase_service.dart';
 import '../../../../shared/widgets/brand_logo.dart';
 import '../../../../shared/widgets/roadix_avatar.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
-import '../../../mechanic/presentation/screens/mechanic_home_screen.dart';
 import '../widgets/contact_editor_sheet.dart';
 import '../widgets/edit_profile_sheet.dart';
 import '../widgets/vehicle_editor_sheet.dart';
@@ -28,7 +27,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _userName = '';
   String _userPhone = '';
   String? _avatarUrl;
-  String _userRole = 'motorist';
   bool _isNidVerified = false;
 
   List<Map<String, dynamic>> _savedGarage = [];
@@ -58,13 +56,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 : 'Motorist';
             _userPhone = profile['phone'] as String? ?? '';
             _avatarUrl = profile['avatar_url'] as String?;
-            _userRole = profile['role'] as String? ?? 'motorist';
             _isNidVerified = profile['is_nid_verified'] ?? false;
           } else {
             _userName = 'Motorist';
             _userPhone = '';
             _avatarUrl = null;
-            _userRole = 'motorist';
           }
           _savedGarage = vehicles;
           _emergencyContacts = contacts;
@@ -832,85 +828,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-
-              // Technician Console switcher (only for mechanic role accounts)
-              if (_userRole == 'mechanic') ...[
-                const SizedBox(height: 20),
-                InkWell(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const MechanicHomeScreen()),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardWhite,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.slateBorder),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: AppColors.crimsonLight,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(
-                                  Icons.build,
-                                  color: AppColors.crimsonHover,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Technician Console',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: AppColors.chassisText,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    SizedBox(height: 2),
-                                    Text(
-                                      'On-duty toggle, specializations & offers',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: AppColors.slateMuted,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(
-                          Icons.chevron_right,
-                          color: AppColors.slateMuted,
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 28),
 
