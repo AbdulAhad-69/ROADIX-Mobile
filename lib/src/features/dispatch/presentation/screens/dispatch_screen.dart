@@ -838,14 +838,14 @@ class _DispatchScreenState extends State<DispatchScreen>
     }
 
     final profile = await _supabaseService.getProfile();
-    final customerName =
-        profile?['full_name']?.toString().trim().isNotEmpty == true
-            ? profile!['full_name'].toString().trim()
-            : 'Roadside Motorist';
-    final customerPhone =
-        profile?['phone']?.toString().trim().isNotEmpty == true
-            ? profile!['phone'].toString().trim()
-            : '+8801700000000';
+    final authUser = _supabaseService.currentUser;
+    final profileName = profile?['full_name']?.toString().trim() ?? '';
+    final metaName = authUser?.userMetadata?['full_name']?.toString().trim() ?? '';
+    final customerName = profileName.isNotEmpty ? profileName : metaName;
+    final profilePhone = profile?['phone']?.toString().trim() ?? '';
+    final authPhone = authUser?.phone?.trim() ?? '';
+    final customerPhone = profilePhone.isNotEmpty ? profilePhone : authPhone;
+    final customerEmail = authUser?.email?.trim() ?? '';
 
     if (!mounted || _requestId == null) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -865,6 +865,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         assignedMechanic: _assignedMechanic,
         customerName: customerName,
         customerPhone: customerPhone,
+        customerEmail: customerEmail,
         onCashSettled: () {
           if (!mounted) return;
           setState(() {
@@ -893,11 +894,25 @@ class _DispatchScreenState extends State<DispatchScreen>
           );
           _showRatingDialog();
         },
+        onAamarPaySettled: () {
+          if (!mounted) return;
+          setState(() {
+            _paymentDone = true;
+            _currentServiceStatus = 'completed';
+          });
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Payment verified and settled via aamarPay.'),
+              backgroundColor: AppColors.emeraldDark,
+            ),
+          );
+          _showRatingDialog();
+        },
         onPendingIpn: () {
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
-                'Payment submitted; awaiting SSLCommerz IPN confirmation.',
+                'Payment submitted; awaiting server payment confirmation.',
               ),
               backgroundColor: AppColors.amberDark,
             ),

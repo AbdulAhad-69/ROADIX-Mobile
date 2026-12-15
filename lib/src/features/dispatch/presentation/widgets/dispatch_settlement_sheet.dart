@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/errors/error_formatter.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/services/aamarpay_service.dart';
 import '../../../../core/services/sslcommerz_service.dart';
 import '../../../../shared/widgets/brand_logo.dart';
 import '../screens/sslcommerz_checkout_screen.dart';
 
-/// Itemized digital invoice and payment settlement sheet (SSLCommerz + Cash).
+/// Itemized digital invoice and payment settlement sheet (aamarPay, SSLCommerz, Cash).
 class DispatchSettlementSheet extends StatefulWidget {
   final String requestId;
   final String requestCode;
@@ -16,9 +17,12 @@ class DispatchSettlementSheet extends StatefulWidget {
   final Map<String, dynamic>? assignedMechanic;
   final String customerName;
   final String customerPhone;
+  final String customerEmail;
   final VoidCallback onCashSettled;
   final VoidCallback onSslcommerzSettled;
+  final VoidCallback? onAamarPaySettled;
   final VoidCallback onPendingIpn;
+  final AamarPayService? aamarPayService;
 
   const DispatchSettlementSheet({
     super.key,
@@ -30,9 +34,12 @@ class DispatchSettlementSheet extends StatefulWidget {
     required this.assignedMechanic,
     required this.customerName,
     required this.customerPhone,
+    this.customerEmail = '',
     required this.onCashSettled,
     required this.onSslcommerzSettled,
+    this.onAamarPaySettled,
     required this.onPendingIpn,
+    this.aamarPayService,
   });
 
   @override
@@ -41,9 +48,37 @@ class DispatchSettlementSheet extends StatefulWidget {
 }
 
 class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
+  static const String _aamarPayMethod = 'aamarPay-Online';
+  static const String _cashMethod = 'Cash Settlement';
+
   final SupabaseService _supabaseService = SupabaseService();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
   String _selectedMethod = 'SSLCommerz-bKash';
   bool _isProcessing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.customerName.trim());
+    _emailController = TextEditingController(text: widget.customerEmail.trim());
+    _phoneController = TextEditingController(text: widget.customerPhone.trim());
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  AamarPayCustomerInfo get _currentCustomerInfo => AamarPayCustomerInfo(
+        fullName: _nameController.text,
+        email: _emailController.text,
+        phone: _phoneController.text,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -151,15 +186,24 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              'aamarPay-Online',
               'SSLCommerz-bKash',
               'SSLCommerz-Nagad',
               'SSLCommerz-Card',
               'Cash Settlement',
             ].map((method) {
               final isSelected = _selectedMethod == method;
-              final displayLabel = method.replaceAll('SSLCommerz-', '');
+              final displayLabel = method == _aamarPayMethod
+                  ? 'aamarPay'
+                  : method.replaceAll('SSLCommerz-', '');
               final Widget iconWidget;
-              if (method.contains('bKash')) {
+              if (method == _aamarPayMethod) {
+                iconWidget = const Icon(
+                  Icons.verified_user_outlined,
+                  size: 18,
+                  color: Color(0xFF0F766E),
+                );
+              } else if (method.contains('bKash')) {
                 iconWidget = const BrandLogo(brand: 'bkash', size: 18);
               } else if (method.contains('Nagad')) {
                 iconWidget = const BrandLogo(brand: 'nagad', size: 18);
@@ -178,6 +222,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
               }
 
               final isBkash = method.contains('bKash');
+              final isAamarPay = method == _aamarPayMethod;
               return ChoiceChip(
                 avatar: iconWidget,
                 label: Text(
@@ -189,14 +234,17 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
                   ),
                 ),
                 selected: isSelected,
-                selectedColor:
-                    isBkash ? AppColors.bkashPink : AppColors.caliperCrimson,
+                selectedColor: isAamarPay
+                    ? const Color(0xFF0F766E)
+                    : (isBkash ? AppColors.bkashPink : AppColors.caliperCrimson),
                 backgroundColor: AppColors.cardWhite,
                 side: BorderSide(
                   color: isSelected
-                      ? (isBkash
-                          ? AppColors.bkashCrimson
-                          : AppColors.caliperCrimson)
+                      ? (isAamarPay
+                          ? const Color(0xFF0F766E)
+                          : (isBkash
+                              ? AppColors.bkashCrimson
+                              : AppColors.caliperCrimson))
                       : AppColors.slateBorder,
                   width: 1.2,
                 ),
@@ -206,6 +254,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
               );
             }).toList(),
           ),
+          if (_selectedMethod == _aamarPayMethod) _buildCustomerDetailsSection(),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -234,9 +283,11 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
                       ),
                     )
                   : Text(
-                      _selectedMethod == 'Cash Settlement'
+                      _selectedMethod == _cashMethod
                           ? 'CONFIRM CASH ৳ ${total.toStringAsFixed(0)}'
-                          : 'PAY ৳ ${total.toStringAsFixed(0)} VIA SSLCOMMERZ',
+                          : _selectedMethod == _aamarPayMethod
+                              ? 'PAY ৳ ${total.toStringAsFixed(0)} VIA AAMARPAY'
+                              : 'PAY ৳ ${total.toStringAsFixed(0)} VIA SSLCOMMERZ',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -245,6 +296,93 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
                     ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomerDetailsSection() {
+    final customer = _currentCustomerInfo;
+    if (customer.isComplete) {
+      return Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceTint,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.slateBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _infoRow('Billing Name', customer.normalizedName),
+            const SizedBox(height: 4),
+            _infoRow('Billing Email', customer.normalizedEmail),
+            const SizedBox(height: 4),
+            _infoRow('Billing Phone', customer.normalizedPhone),
+          ],
+        ),
+      );
+    }
+
+    final missing = customer.missingFields;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFDBA74)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Complete your ${customer.missingSummary} for aamarPay checkout:',
+            style: const TextStyle(
+              color: Color(0xFF9A3412),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (missing.contains('full_name')) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(
+                labelText: 'Full Name',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (missing.contains('email')) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Email Address',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (missing.contains('phone')) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Phone Number',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
         ],
       ),
     );
@@ -260,7 +398,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
     setState(() => _isProcessing = true);
 
     try {
-      if (_selectedMethod == 'Cash Settlement') {
+      if (_selectedMethod == _cashMethod) {
         final cashRes = await _supabaseService.confirmCashSettlement(
           requestId: widget.requestId,
           quotationId: quotationId.isEmpty ? null : quotationId,
@@ -270,6 +408,16 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
         }
         if (mounted) navigator.pop();
         widget.onCashSettled();
+        return;
+      }
+
+      if (_selectedMethod == _aamarPayMethod) {
+        await _submitAamarPayPayment(
+          total: total,
+          quotationId: quotationId,
+          navigator: navigator,
+          messenger: messenger,
+        );
         return;
       }
 
@@ -356,6 +504,95 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _submitAamarPayPayment({
+    required double total,
+    required String quotationId,
+    required NavigatorState navigator,
+    required ScaffoldMessengerState messenger,
+  }) async {
+    final customer = _currentCustomerInfo;
+    if (!customer.isComplete) {
+      throw StateError(
+        'Please complete your ${customer.missingSummary} before continuing with aamarPay.',
+      );
+    }
+
+    final service = widget.aamarPayService ?? AamarPayService();
+    final sessionResult = await service.initiateSession(
+      requestId: widget.requestId,
+      quotationId: quotationId.isEmpty ? null : quotationId,
+      customer: customer,
+    );
+
+    if (!sessionResult.isSuccess ||
+        sessionResult.paymentUrl == null ||
+        sessionResult.paymentUrl!.isEmpty) {
+      throw StateError(
+        sessionResult.errorMessage ??
+            'Unable to initiate aamarPay checkout session.',
+      );
+    }
+
+    final checkoutResult = await navigator.push<SslcommerzCheckoutResult>(
+      MaterialPageRoute(
+        builder: (_) => SslcommerzCheckoutScreen(
+          gatewayLabel: 'aamarPay',
+          gatewayPageUrl: sessionResult.paymentUrl!,
+          transactionId: sessionResult.gatewayTransactionId,
+          amount: total,
+        ),
+      ),
+    );
+
+    if (checkoutResult == null ||
+        checkoutResult.outcome == SslcommerzOutcome.cancelled) {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('aamarPay checkout cancelled before completion.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (checkoutResult.outcome == SslcommerzOutcome.failed) {
+      throw StateError(
+        checkoutResult.message ?? 'aamarPay transaction failed.',
+      );
+    }
+
+    // Never trust redirect parameters alone — always confirm via `aamarpay-verify`.
+    AamarPayVerificationResult? finalResult;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      final res = await service.verifyPayment(
+        requestId: widget.requestId,
+        gatewayTransactionId: sessionResult.gatewayTransactionId,
+      );
+      finalResult = res;
+      if (res.isCompleted || res.isFailed) {
+        break;
+      }
+      if (attempt < 2) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+    }
+
+    if (finalResult != null && finalResult.isFailed) {
+      throw StateError(
+        finalResult.message ?? 'aamarPay payment verification failed.',
+      );
+    }
+
+    if (mounted) navigator.pop();
+    if (finalResult != null && finalResult.isCompleted) {
+      (widget.onAamarPaySettled ?? widget.onSslcommerzSettled)();
+    } else {
+      widget.onPendingIpn();
     }
   }
 

@@ -133,5 +133,7 @@ test('KYC, Users, Dispatches, and Rate Cards enforce mandatory audit reasons bef
   // Financials & Rate Cards honestly state missing backend mutations instead of bypassing security
   const finSrc = readSrc('pages/FinancialsPage.tsx');
   assert.match(finSrc, /Read-only ledger view/);
+  assert.match(finSrc, /aamarPay/);
+  assert.match(finSrc, /SSLCommerz/);
   assert.match(rateCardsSrc, /no audited\s+delete RPC exists/i);
 });

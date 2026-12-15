@@ -135,5 +135,25 @@ void main() {
       expect(adminKycSignedUrlTs, contains('KYC_DOCUMENT_VIEWED'));
       expect(adminKycSignedUrlTs, contains('Failed to record mandatory KYC access audit log.'));
     });
+
+    test('aamarPay Edge Functions enforce secrets via env, 15s timeout, trxcheck verification, and zero hardcoded credentials', () {
+      final aamarPayInitTs = File('supabase/functions/aamarpay-init/index.ts').readAsStringSync();
+      final aamarPayVerifyTs = File('supabase/functions/aamarpay-verify/index.ts').readAsStringSync();
+      final aamarPayIpnTs = File('supabase/functions/aamarpay-ipn/index.ts').readAsStringSync();
+
+      for (final src in [aamarPayInitTs, aamarPayVerifyTs, aamarPayIpnTs]) {
+        expect(src, isNot(contains('dbb74894e82415a2f7ff0ec3a97e4183')));
+        expect(src, isNot(contains('aamarpaytest')));
+        expect(src, contains('export const GATEWAY_TIMEOUT_MS = 15_000;'));
+      }
+      expect(aamarPayInitTs, contains('userClient.rpc("get_my_account_context")'));
+      expect(aamarPayInitTs, contains('jsonpost.php'));
+      expect(aamarPayInitTs, contains('missing_fields'));
+      expect(aamarPayVerifyTs, contains('/api/v1/trxcheck/request.php'));
+      expect(aamarPayVerifyTs, contains('aamarpay_verify_trxcheck'));
+      expect(aamarPayIpnTs, contains('/api/v1/trxcheck/request.php'));
+      expect(aamarPayIpnTs, contains('verifyHmacSha256Hex'));
+      expect(aamarPayIpnTs, contains('aamarpay_ipn_trxcheck'));
+    });
   });
 }

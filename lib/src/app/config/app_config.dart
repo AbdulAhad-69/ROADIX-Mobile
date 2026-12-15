@@ -102,6 +102,17 @@ class AppConfig {
       ? 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
       : 'https://securepay.sslcommerz.com/gwprocess/v4/api.php';
 
+  static const bool aamarPayIsSandbox = bool.fromEnvironment(
+    'AAMARPAY_IS_SANDBOX',
+    defaultValue: true,
+  );
+
+  static String get aamarPayBaseUrl => aamarPayIsSandbox
+      ? 'https://sandbox.aamarpay.com'
+      : 'https://secure.aamarpay.com';
+
+  static String get aamarPayPaymentUrl => '$aamarPayBaseUrl/jsonpost.php';
+
   static String get cloudinaryCloudName => _firstNonEmpty([
         _cloudinaryCloudEnv,
         'kefzjqi3',

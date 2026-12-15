@@ -67,7 +67,7 @@ export function FinancialsPage() {
           <h1 className="command-title">Financial & Settlement Ledger</h1>
           <p className="command-subtitle">
             Audited payment records from <code>admin_list_transactions</code>{' '}
-            (SSLCommerz online settlements and verified cash collections).
+            (aamarPay and SSLCommerz online settlements and verified cash collections).
           </p>
         </div>
         <button

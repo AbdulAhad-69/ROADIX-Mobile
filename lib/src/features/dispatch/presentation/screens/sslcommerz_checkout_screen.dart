@@ -72,7 +72,7 @@ SslcommerzUrlDecision classifySslcommerzUrl(
     final tranId = uri.queryParameters['tran_id']?.trim();
     final valId = uri.queryParameters['val_id']?.trim();
     return switch (status) {
-      'success' || 'valid' || 'validated' => SslcommerzUrlDecision(
+      'success' || 'valid' || 'validated' || 'pending' => SslcommerzUrlDecision(
           action: SslcommerzNavigationAction.completeSuccess,
           tranId: tranId,
           valId: valId,
@@ -103,17 +103,21 @@ SslcommerzUrlDecision classifySslcommerzUrl(
   );
 }
 
-/// Interactive in-app WebView presenting SSLCommerz Gateway checkout (`GatewayPageURL`).
+/// Interactive in-app WebView presenting hosted payment gateway checkout
+/// (SSLCommerz or aamarPay). Redirects never confirm settlement on their own;
+/// callers must always verify server-side via Edge Functions/IPN.
 class SslcommerzCheckoutScreen extends StatefulWidget {
   final String gatewayPageUrl;
   final String transactionId;
   final double amount;
+  final String gatewayLabel;
 
   const SslcommerzCheckoutScreen({
     super.key,
     required this.gatewayPageUrl,
     required this.transactionId,
     required this.amount,
+    this.gatewayLabel = 'SSLCommerz',
   });
 
   @override
@@ -237,9 +241,9 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'SSLCommerz Checkout',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              Text(
+                '${widget.gatewayLabel} Checkout',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               Text(
                 '৳ ${widget.amount.toStringAsFixed(0)} • Secured Gateway',
@@ -286,9 +290,9 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
                         color: AppColors.caliperCrimson,
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        'Unable to load SSLCommerz gateway',
-                        style: TextStyle(
+                      Text(
+                        'Unable to load ${widget.gatewayLabel} gateway',
+                        style: const TextStyle(
                           color: AppColors.chassisText,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -330,20 +334,20 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
                             color: AppColors.caliperCrimson,
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            'SSLCommerz opened in a browser tab',
+                          Text(
+                            '${widget.gatewayLabel} opened in a browser tab',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.chassisText,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'Complete payment in the SSLCommerz window, then return here to verify server IPN settlement.',
+                          Text(
+                            'Complete payment in the ${widget.gatewayLabel} window, then return here to verify server settlement.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.slateMuted,
                               fontSize: 13,
                             ),
