@@ -702,6 +702,7 @@ class _FakeDispatchSupabaseService extends SupabaseService {
     String diagnosticNotes = '',
     List<String> photoUrls = const [],
     bool isHighPriority = false,
+    String? callbackPhone,
   }) async {
     createServiceRequestCalls++;
     return {

@@ -844,7 +844,12 @@ class _DispatchScreenState extends State<DispatchScreen>
     final customerName = profileName.isNotEmpty ? profileName : metaName;
     final profilePhone = profile?['phone']?.toString().trim() ?? '';
     final authPhone = authUser?.phone?.trim() ?? '';
-    final customerPhone = profilePhone.isNotEmpty ? profilePhone : authPhone;
+    final guestPhone = _supabaseService.isAnonymous
+        ? (_supabaseService.guestCallbackPhone ?? '')
+        : '';
+    final customerPhone = profilePhone.isNotEmpty
+        ? profilePhone
+        : (authPhone.isNotEmpty ? authPhone : guestPhone);
     final customerEmail = authUser?.email?.trim() ?? '';
 
     if (!mounted || _requestId == null) return;

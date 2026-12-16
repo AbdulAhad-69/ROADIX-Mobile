@@ -1152,7 +1152,10 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
     final plate = vehicle['plate'] ?? 'TBD';
     final motorist = rescue['motorist'] as Map<String, dynamic>?;
     final motoristName = motorist?['full_name'] as String? ?? 'Motorist';
-    final motoristPhone = (motorist?['phone'] as String? ?? '').trim();
+    final motoristPhone = SupabaseService.resolveRescueContactPhone(
+      profilePhone: motorist?['phone'] as String?,
+      callbackPhone: rescue['callback_phone'] as String?,
+    );
 
     return Container(
       padding: const EdgeInsets.all(18),

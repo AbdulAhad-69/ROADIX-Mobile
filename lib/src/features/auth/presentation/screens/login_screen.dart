@@ -83,10 +83,12 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         await db.createOrUpdateProfile(
           fullName: fullName,
-          phone: user.phone,
+          phone: user.isAnonymous ? null : user.phone,
           role: assignedRole,
-          avatarUrl: meta?['avatar_url']?.toString() ??
-              meta?['picture']?.toString(),
+          avatarUrl: user.isAnonymous
+              ? null
+              : (meta?['avatar_url']?.toString() ??
+                  meta?['picture']?.toString()),
         );
       } catch (_) {}
       ctx = await db.getAccountContext();
@@ -129,10 +131,8 @@ class _LoginScreenState extends State<LoginScreen> {
       HapticFeedback.mediumImpact();
       final db = SupabaseService();
       await db.signInAnonymously();
-      await db.createOrUpdateProfile(
-        fullName: 'Guest Motorist',
-        phone: (phone != null && phone.isNotEmpty) ? phone : null,
-      );
+      db.setGuestCallbackPhone(phone);
+      await db.createOrUpdateProfile(fullName: 'Guest Motorist');
       if (mounted) await _proceedBasedOnRole();
     } catch (e) {
       if (mounted) _showError(ErrorFormatter.format(e));

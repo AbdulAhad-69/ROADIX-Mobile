@@ -117,7 +117,92 @@ class SupabaseService {
     _signOutCallbacks.remove(callback);
   }
 
+  String? _guestCallbackPhone;
+
+  /// Optional callback phone captured during an anonymous Guest SOS flow.
+  /// Stored strictly in memory and sent to `service_requests.callback_phone`
+  /// so anonymous guests never occupy `public.profiles.phone`.
+  String? get guestCallbackPhone => _guestCallbackPhone;
+
+  void setGuestCallbackPhone(String? phone) {
+    final trimmed = phone?.trim() ?? '';
+    _guestCallbackPhone = trimmed.isNotEmpty ? PhoneUtils.normalize(trimmed) : null;
+  }
+
+  void clearGuestCallbackPhone() {
+    _guestCallbackPhone = null;
+  }
+
+  /// Builds profile write fields, ensuring anonymous guest sessions never write
+  /// `phone` or `avatar_url` to `public.profiles`.
+  static Map<String, dynamic> buildProfileWriteFields({
+    required String fullName,
+    String? phone,
+    String? avatarUrl,
+    required bool isAnonymous,
+  }) {
+    final trimmedPhone = phone?.trim() ?? '';
+    final normalizedPhone =
+        trimmedPhone.isNotEmpty ? PhoneUtils.normalize(trimmedPhone) : null;
+    return <String, dynamic>{
+      'full_name': fullName.trim(),
+      if (!isAnonymous && normalizedPhone != null && normalizedPhone.isNotEmpty)
+        'phone': normalizedPhone,
+      if (!isAnonymous && avatarUrl != null && avatarUrl.isNotEmpty)
+        'avatar_url': avatarUrl,
+    };
+  }
+
+  /// Builds `create_service_request` RPC parameters, including `p_callback_phone`
+  /// only when a non-empty callback number is supplied.
+  static Map<String, dynamic> buildCreateServiceRequestParams({
+    required double breakdownLat,
+    required double breakdownLng,
+    required String breakdownAddress,
+    required String vehicleType,
+    required String licensePlate,
+    required String faultType,
+    List<String> symptoms = const [],
+    String diagnosticNotes = '',
+    List<String> photoUrls = const [],
+    bool isHighPriority = false,
+    String? callbackPhone,
+  }) {
+    final trimmedPhone = callbackPhone?.trim() ?? '';
+    final normalizedPhone =
+        trimmedPhone.isNotEmpty ? PhoneUtils.normalize(trimmedPhone) : null;
+    return <String, dynamic>{
+      'p_breakdown_lat': breakdownLat,
+      'p_breakdown_lng': breakdownLng,
+      'p_breakdown_address': breakdownAddress,
+      'p_vehicle_snapshot': {
+        'vehicle_type': vehicleType,
+        'plate': licensePlate,
+      },
+      'p_fault_type': faultType,
+      'p_symptoms': symptoms,
+      'p_diagnostic_notes': diagnosticNotes,
+      'p_photo_urls': photoUrls,
+      'p_is_high_priority': isHighPriority,
+      if (normalizedPhone != null && normalizedPhone.isNotEmpty)
+        'p_callback_phone': normalizedPhone,
+    };
+  }
+
+  /// Prefers a registered motorist's `profiles.phone` and falls back to the
+  /// per-request `service_requests.callback_phone` for anonymous guests.
+  static String resolveRescueContactPhone({
+    String? profilePhone,
+    String? callbackPhone,
+  }) {
+    final prof = profilePhone?.trim() ?? '';
+    if (prof.isNotEmpty) return prof;
+    final cb = callbackPhone?.trim() ?? '';
+    return cb;
+  }
+
   Future<void> signOut() async {
+    clearGuestCallbackPhone();
     for (final callback in List<VoidCallback>.of(_signOutCallbacks)) {
       try {
         callback();
@@ -264,8 +349,6 @@ class SupabaseService {
     String? avatarUrl,
   }) async {
     final uid = _requireUserId('create or update profile');
-    final normalizedPhone =
-        phone != null && phone.isNotEmpty ? PhoneUtils.normalize(phone) : null;
 
     final existing = await client
         .from('profiles')
@@ -273,12 +356,12 @@ class SupabaseService {
         .eq('id', uid)
         .maybeSingle();
 
-    final updateFields = <String, dynamic>{
-      'full_name': fullName.trim(),
-      if (normalizedPhone != null && normalizedPhone.isNotEmpty)
-        'phone': normalizedPhone,
-      if (avatarUrl != null && avatarUrl.isNotEmpty) 'avatar_url': avatarUrl,
-    };
+    final updateFields = buildProfileWriteFields(
+      fullName: fullName,
+      phone: phone,
+      avatarUrl: avatarUrl,
+      isAnonymous: isAnonymous,
+    );
 
     if (existing != null) {
       await client.from('profiles').update(updateFields).eq('id', uid);
@@ -608,26 +691,42 @@ class SupabaseService {
     String diagnosticNotes = '',
     List<String> photoUrls = const [],
     bool isHighPriority = false,
+    String? callbackPhone,
   }) async {
     _requireUserId('create a service request');
-    final snapshot = {
-      'vehicle_type': vehicleType,
-      'plate': licensePlate,
-    };
-    final response = await client.rpc(
-      'create_service_request',
-      params: {
-        'p_breakdown_lat': breakdownLat,
-        'p_breakdown_lng': breakdownLng,
-        'p_breakdown_address': breakdownAddress,
-        'p_vehicle_snapshot': snapshot,
-        'p_fault_type': faultType,
-        'p_symptoms': symptoms,
-        'p_diagnostic_notes': diagnosticNotes,
-        'p_photo_urls': photoUrls,
-        'p_is_high_priority': isHighPriority,
-      },
+    final explicitPhone = callbackPhone?.trim() ?? '';
+    final effectiveCallbackPhone = explicitPhone.isNotEmpty
+        ? explicitPhone
+        : (isAnonymous ? _guestCallbackPhone : null);
+    final params = buildCreateServiceRequestParams(
+      breakdownLat: breakdownLat,
+      breakdownLng: breakdownLng,
+      breakdownAddress: breakdownAddress,
+      vehicleType: vehicleType,
+      licensePlate: licensePlate,
+      faultType: faultType,
+      symptoms: symptoms,
+      diagnosticNotes: diagnosticNotes,
+      photoUrls: photoUrls,
+      isHighPriority: isHighPriority,
+      callbackPhone: effectiveCallbackPhone,
     );
+    dynamic response;
+    try {
+      response = await client.rpc('create_service_request', params: params);
+    } on PostgrestException catch (e) {
+      // Fallback for pre-Migration-14 backends lacking p_callback_phone.
+      if (e.code == 'PGRST202' && params.containsKey('p_callback_phone')) {
+        final legacyParams = Map<String, dynamic>.from(params)
+          ..remove('p_callback_phone');
+        response = await client.rpc(
+          'create_service_request',
+          params: legacyParams,
+        );
+      } else {
+        rethrow;
+      }
+    }
     return Map<String, dynamic>.from(response as Map);
   }
 
