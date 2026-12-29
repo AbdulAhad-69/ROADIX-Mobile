@@ -98,8 +98,8 @@ $$;
 REVOKE ALL ON FUNCTION public.is_active_session() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_active_session() TO authenticated, service_role;
 
--- Block direct anonymous INSERTs into `public.profiles` while still allowing
--- newly registered non-anonymous motorists who do not yet have a profile row.
+-- Block direct anonymous INSERTs and self-UPDATEs on `public.profiles` while
+-- still allowing newly registered non-anonymous motorists/mechanics.
 DROP POLICY IF EXISTS profiles_insert_own ON public.profiles;
 CREATE POLICY profiles_insert_own ON public.profiles
     FOR INSERT TO authenticated
@@ -111,3 +111,36 @@ CREATE POLICY profiles_insert_own ON public.profiles
         AND is_active = TRUE
         AND NOT public.is_anonymous_user()
     );
+
+DROP POLICY IF EXISTS profiles_update_own_or_admin ON public.profiles;
+CREATE POLICY profiles_update_own_or_admin ON public.profiles
+    FOR UPDATE TO authenticated
+    USING (
+        ((id = (SELECT auth.uid())) AND public.is_active_session())
+        OR public.is_admin_mfa()
+    )
+    WITH CHECK (
+        (
+            (id = (SELECT auth.uid()))
+            AND public.is_active_session()
+            AND NOT public.is_anonymous_user()
+        )
+        OR public.is_admin_mfa()
+    );
+
+-- Split `rate_cards_admin_write` (FOR ALL) into INSERT/UPDATE/DELETE so
+-- `authenticated` SELECT only evaluates `rate_cards_select_all` (eliminates
+-- Supabase Advisor `multiple_permissive_policies` warning).
+DROP POLICY IF EXISTS rate_cards_admin_write ON public.standard_rate_cards;
+CREATE POLICY rate_cards_admin_insert ON public.standard_rate_cards
+    FOR INSERT TO authenticated
+    WITH CHECK (public.is_admin_mfa());
+
+CREATE POLICY rate_cards_admin_update ON public.standard_rate_cards
+    FOR UPDATE TO authenticated
+    USING (public.is_admin_mfa())
+    WITH CHECK (public.is_admin_mfa());
+
+CREATE POLICY rate_cards_admin_delete ON public.standard_rate_cards
+    FOR DELETE TO authenticated
+    USING (public.is_admin_mfa());

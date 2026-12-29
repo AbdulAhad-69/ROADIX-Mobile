@@ -1,29 +1,29 @@
 # ROADIX Production Readiness & Full Application Regression Report
 
-**Date:** 2026-12-29 *(updated from Phase 9 baseline 2026-12-23)*  
+**Date:** 2026-12-30 *(live deployment & regression update over Phase 9 baseline)*  
 **Supabase Project:** `rgzmoqpkugpcqfryrjkj`  
 **Android Emulator:** `emulator-5554` (Pixel 7 Pro)
 
 ## Milestone Status Summary
 
-- **Phase 8 — aamarPay Integration:** **Deployed (`v2`) and promoted as primary online checkout option locally; sandbox E2E verification remains blocked by external provider connectivity.** (`sandbox.aamarpay.com` / `103.42.4.23` and `secure.aamarpay.com` timed out at TCP connect during Phase 8.1.) See [AAMARPAY_INTEGRATION.md](AAMARPAY_INTEGRATION.md).
-- **Phase 9 — Production Readiness & Full Application Regression:** **Completed** (`489/489` Flutter tests, `19/19` Edge tests, `8/8` Admin Web tests, live RLS/Admin MFA checks passed on 2026-12-23 baseline).
-- **Phase 10 — Current Remediation Sprint (Local Branches, Pending Merge & Remote Deploy):** Guest Login removal + Migration 15, Admin Web SPA rewrites/code-splitting/CSV export/CORS allowlisting, `SplashScreen` startup latency fix (`NFR-01`), aamarPay promotion with SSLCommerz retained as legacy, GitHub CI + docs overhaul. See [DEVELOPMENT_PROGRESS_REPORT.md](DEVELOPMENT_PROGRESS_REPORT.md) for current branch status and coordinator-verified test counts.
+- **Phase 8 — aamarPay Integration:** **Deployed (`aamarpay-init` v3, `aamarpay-verify` v3, `aamarpay-ipn` v2) and promoted as primary online checkout option; sandbox E2E verification remains blocked by external provider connectivity.** (`sandbox.aamarpay.com/jsonpost.php` timed out at `5.01s` TCP connect on 2026-12-30.) SSLCommerz remains retained as legacy fallback. See [AAMARPAY_INTEGRATION.md](AAMARPAY_INTEGRATION.md).
+- **Phase 9 — Production Readiness & Full Application Regression:** **Completed** (2026-12-23 baseline).
+- **Phase 10 — Hardening, Guest/OTP Removal & Live Deploy:** **Migrations 14–15 and 6 updated Edge Functions deployed live on `rgzmoqpkugpcqfryrjkj`; Guest accounts and SMS/Phone OTP are permanently removed from product scope and codebase.** Android release signing loader (`key.properties`) is wired to fail fast on release builds without falling back to debug keys. See [DEVELOPMENT_PROGRESS_REPORT.md](DEVELOPMENT_PROGRESS_REPORT.md).
 
 ---
 
-## 1. Automated Local Regression Results
+## 1. Automated Local Regression Results (2026-12-30)
 
 | Suite | Result | Details |
 |---|---|---|
-| `flutter analyze` | **PASS** | `No issues found! (ran in 4.2s)`, exit `0` |
-| `flutter test` | **PASS** | **`489 / 489` tests passed** (`31s`), exit `0` |
-| Edge Function unit/security tests (`node --test`) | **PASS** | **`19 / 19` tests passed** (`sslcommerz_init.test.mjs`, `aamarpay_functions.test.mjs`, `260.8 ms`), exit `0` |
+| `flutter analyze` | **PASS** | `No issues found! (ran in 52.9s)`, exit `0` |
+| `flutter test` | **PASS** | **`495 / 495` tests passed** (`42s`), exit `0` |
+| Edge Function unit/security tests (`node --test supabase/tests/*.test.mjs`) | **PASS** | **`34 / 34` tests passed** (`aamarpay_functions`, `admin_cors`, `sslcommerz_init`, `795.5 ms`), exit `0` |
 | Admin Web typecheck (`tsc --noEmit`) | **PASS** | exit `0` |
-| Admin Web unit/auth/module tests (`node --test`) | **PASS** | **`8 / 8` tests passed** (`76.2 ms`), exit `0` |
-| Admin Web production build (`vite build`) | **PASS** | `✓ built in 1.41s`, exit `0` *(warning: single JS chunk `570.24 kB` > `500 kB`)* |
-| Secret hygiene scan (`lib/`, `admin-web/src/`, `admin-web/dist/`) | **PASS** | `SECRET_SCAN_MATCHES=0` |
-| Flutter debug APK build & install (`emulator-5554`) | **PASS** | `flutter build apk --debug` (`30.7s`, exit `0`), `adb install -r` `Success`, `TOTAL_CRASH_LINES=0` |
+| Admin Web unit/auth/module tests (`node --test`) | **PASS** | **`12 / 12` tests passed** (`152.2 ms`), exit `0` |
+| Admin Web production build (`vite build`) | **PASS** | `✓ built in 1.58s`, max chunk `vendor-supabase` `232.04 kB` (`<500 kB`), `0` warnings |
+| Ephemeral PG18.7 replay (Migrations `08`–`15`) + 3 SQL suites | **PASS** | **`93 / 93` assertions passed** (`disable_guest_anonymous_tests.sql`: `16`, `phase2_migration13_security_tests.sql`: `68`, `stage10_1_guest_callback_phone_tests.sql`: `9`) |
+| Flutter debug APK build & install (`emulator-5554`) | **PASS** | `flutter build apk --debug` (`114.4s`, exit `0`), `adb install -r` `Success`, `FATAL_EXCEPTIONS=0` |
 
 ---
 
@@ -53,12 +53,20 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 
 ## 3. Interactive UI Regression
 
-### Android Emulator (`emulator-5554`, rebuilt APK)
-- **Launch & Auth Screen:** **PASS** — clean rendering, zero crashes (`p9_01_launch.png`).
-- **Sign Up Role Separation:** **PASS** — toggles strictly between `Motorist` and `Technician` (`one role per account`); zero public Admin signup (`p9_02_signup_roles.png`).
-- **Guest SOS Entry:** **PASS (error UX) / BLOCKED (backend config)** — bottom sheet opens cleanly (`p9_03_guest_sos.png`); tapping `CONTINUE AS GUEST` displays clear graceful error: *"Guest emergency sessions are disabled on this server. Sign in with Email or Google, or dial 999 directly."* (`p9_03b_guest_result.png`).
-- **Motorist Home & Activity:** **PASS** — dedicated `Home` / `Activity` / `Profile` shell (`p9_04_motorist_home.png`); Activity displays completed `Battery Dead • ৳ 350` rescue (`p9_04b_motorist_activity.png`).
-- **Mechanic Home:** **PASS** — dedicated mechanic shell showing `Phase9 Isolated Garage`, `Workshop KYC Verified`, `ON DUTY`, `1 Rescues Completed`, `৳350 settled • 1 completed`, GPS permission retry banner, zero Motorist/Admin leakage (`p9_05b_mechanic_home.png`).
+### Live Post-Deploy Verification (2026-12-30, `rgzmoqpkugpcqfryrjkj`)
+- **Migrations Applied:** `20261229205929` `guest_callback_phone_rpc` (Migration 14), `20261229210033` `disable_guest_anonymous_access` (Migration 15).
+- **Edge Functions (`9/9 ACTIVE`):** Updated `cloudinary-sign` **v5**, `admin-kyc-signed-url` **v3**, `admin-revoke-session` **v3**, `aamarpay-init` **v3**, `aamarpay-verify` **v3**, `sslcommerz-init` **v6** (`verify_jwt: true`). Untouched: `dispatch-orchestrator` v3 (`verify_jwt: true`), `aamarpay-ipn` v2 (`verify_jwt: false`), `sslcommerz-ipn` v3 (`verify_jwt: false`).
+- **Live Anonymous Session Block:** Transaction-local SQL assertion confirmed `public.is_active_session()` returns `FALSE` for JWT claim `is_anonymous: true`.
+- **`standard_rate_cards` Policies:** Split into `rate_cards_select_all` (`SELECT`), `rate_cards_admin_insert` (`INSERT`), `rate_cards_admin_update` (`UPDATE`), `rate_cards_admin_delete` (`DELETE`); Supabase Performance Advisor `multiple_permissive_policies` warnings = **`0`** (6 `INFO` `unused_index` lints remain).
+- **Live CORS Preflight (`admin-kyc-signed-url` & `admin-revoke-session`):**
+  - `Origin: http://127.0.0.1:5173` → **`200 OK`**, `Access-Control-Allow-Origin: http://127.0.0.1:5173`, `Vary: Accept-Encoding, Origin`
+  - `Origin: https://evil.example.com` → **`403 Forbidden`**, no `Access-Control-Allow-Origin`, `Vary: Accept-Encoding, Origin`
+- **Baseline Row Counts Preserved (10/10 exact match):** `profiles: 15`, `mechanic_profiles: 5`, `mechanic_verifications: 3`, `service_requests: 20`, `quotations: 4`, `transactions: 3`, `admin_audit_logs: 3`, `auth_users: 8`, `mfa_factors: 0`, `storage_objects: 8`.
+
+### Android Emulator (`emulator-5554`, rebuilt APK 2026-12-30)
+- **Launch & Auth Screen:** **PASS** — clean `Sign In with Email` + `Continue with Google`, zero Guest Login / SMS OTP controls, `FATAL_EXCEPTIONS=0` (`next_01_login_no_guest.png`).
+- **Sign Up Role Separation:** **PASS** — toggles strictly between `Motorist` and `Technician` (`one role per account`); zero public Admin signup, zero Guest / SMS OTP controls, `FATAL_EXCEPTIONS=0` (`next_02_signup_roles.png`).
+- *(Prior Phase 9 baseline checks retained: Motorist Home/Activity `p9_04_motorist_home.png`, `p9_04b_motorist_activity.png`; Mechanic Home `p9_05b_mechanic_home.png`.)*
 
 ### Admin Web (`http://127.0.0.1:5173`, verified via `browser` subagent & `BROWSER_HOST_FACTS`)
 - **Unauthenticated `/dashboard`:** **PASS** — redirected to `/login` with zero dashboard content exposed.
@@ -72,29 +80,28 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 | Area | Status | Finding |
 |---|---|---|
 | Live Edge Functions (`9` deployed) | **PASS** | All `ACTIVE` with correct `verify_jwt` (`false` only on `aamarpay-ipn` and `sslcommerz-ipn`). All `13` inspected core `SECURITY DEFINER` RPCs have pinned `search_path`. |
-| **Supabase Auth — Anonymous Sign-Ins** | **RESOLVED (Policy Change)** | Anonymous Guest Login removed from product scope. Local branch removes Guest UI/auth/routing, rejects `is_anonymous` (`403`) in Edge Functions, and adds **Migration 15** (`is_active_session()` fails closed). Keep Anonymous Sign-Ins disabled in Supabase Dashboard; deploy Migration 15 + Edge Functions remotely. |
+| **Supabase Auth — Anonymous Sign-Ins** | **PASS (Deployed)** | Anonymous Guest Login permanently removed. UI/auth/routing removed, Edge Functions reject `is_anonymous` (`403`), **Migration 15** deployed live (`is_active_session()` returns `FALSE`). Keep Anonymous Sign-Ins disabled in Supabase Dashboard. |
 | **Supabase Auth — Leaked Password Protection** | **WARN** | `auth_leaked_password_protection` disabled (`HaveIBeenPwned` check off). |
 | **Supabase Security Advisor — PostGIS lints** | **INFO/NOISE** | `spatial_ref_sys` RLS disabled (system table), `postgis` in `public`, 3 `st_estimatedextent` PostGIS overloads executable by `anon`/`authenticated`. `31` ROADIX `SECURITY DEFINER` RPCs are flagged by default lint but enforce internal auth/role/MFA checks. |
-| **Supabase Performance Advisor** | **WARN/INFO** | `multiple_permissive_policies` on `public.standard_rate_cards` (`rate_cards_admin_write`, `rate_cards_select_all`); `6` `unused_index` INFO items (expected at low QA volume). |
-| **Edge Function CORS** | **FIXED LOCALLY / PENDING DEPLOY** | `admin-kyc-signed-url` and `admin-revoke-session` updated on the `admin-web` branch to enforce `ADMIN_WEB_ALLOWED_ORIGINS` allowlist instead of `*`. Deploy remotely and set secret before production launch. |
+| **Supabase Performance Advisor** | **PASS (INFO only)** | `multiple_permissive_policies` on `public.standard_rate_cards` **resolved (`0` warnings)** via Migration 15 split policies; `6` `unused_index` INFO items remain (expected at low QA volume). |
+| **Edge Function CORS** | **PASS (Deployed)** | `admin-kyc-signed-url` v3 and `admin-revoke-session` v3 enforce `ADMIN_WEB_ALLOWED_ORIGINS` allowlist (verified live: `127.0.0.1:5173` `200`, `evil.example.com` `403`). Set production origin(s) in `ADMIN_WEB_ALLOWED_ORIGINS` secret before hosting cutover. |
 | **Root `.env` Secret Hygiene** | **WARN** | Gitignored root `.env` co-locates server-only secrets (`SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) with client keys. **Never** run release builds with `--dart-define-from-file=.env`. Separate server secrets into Supabase Secrets / CI only. |
-| **Android Release Signing** | **BLOCKER** | `android/app/build.gradle.kts` `release` buildType still uses `signingConfigs.getByName("debug")`. Configure a production upload keystore before Play Store release. |
+| **Android Release Signing** | **READY (Keystore Pending)** | `android/app/build.gradle.kts` loads `android/key.properties` and fails fast with `GradleException` on `*Release*` tasks if missing (never falls back to debug keys). Template provided at `android/key.properties.example`; no real keystore generated/committed. |
 | **Android Deep Links** | **PASS** | `AndroidManifest.xml` declares intent filters for `io.supabase.roadix://login-callback` and `io.supabase.roadix://payment-callback`. |
-| **Admin Web Deployment Config** | **FIXED LOCALLY / PENDING HOSTING** | `admin-web/vercel.json` and `admin-web/public/_redirects` added on `admin-web` branch for SPA deep-route fallbacks. Configure `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` in hosting CI/CD before deploy. |
-| **Admin Web Bundle Size** | **FIXED LOCALLY** | Route lazy-loading (`React.lazy` + `Suspense`) and `manualChunks` (`vendor-react`, `vendor-supabase`) added on `admin-web` branch to eliminate the `>500 kB` single-chunk warning. |
+| **Admin Web Deployment Config** | **READY (Hosting Pending)** | `admin-web/vercel.json` and `admin-web/public/_redirects` included for SPA deep-route fallbacks. Configure `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` in hosting CI/CD before deploy. |
+| **Admin Web Bundle Size** | **PASS** | Route lazy-loading (`React.lazy` + `Suspense`) and `manualChunks` (`vendor-react`, `vendor-supabase`) keep max JS chunk at `232.04 kB` (`<500 kB`, 0 warnings). |
 
 ---
 
-## 5. Prioritized Remaining Blockers
+## 5. Prioritized Remaining Actions (Manual / External)
 
 1. **P0 — External Payment Gateways:**
-   - **aamarPay:** Re-run the 10 remaining live sandbox E2E tests once `sandbox.aamarpay.com` recovers (including Android WebView checkout with the rebuilt APK). Keep disabled/unpromoted for production until verified.
-   - **SSLCommerz:** Resolve the separate Phase 7.2 sandbox credential `502` response in Supabase Secrets / SSLCommerz portal before relying on SSLCommerz in production.
-2. **P0 — Remote Deployment of Hardening Changes:** Apply Migration 15 (`disable_guest_anonymous_access`) and redeploy hardened Edge Functions (`aamarpay-init`, `aamarpay-verify`, `cloudinary-sign`, `sslcommerz-init`, `admin-kyc-signed-url`, `admin-revoke-session`), and set `ADMIN_WEB_ALLOWED_ORIGINS`. *(Guest Login is intentionally removed — keep Anonymous Sign-Ins disabled in Dashboard.)*
-3. **P0 — Android Release Signing:** Replace debug signing in `android/app/build.gradle.kts` with a production keystore via `key.properties` / CI secrets.
-4. **P1 — Admin Web Hosting Env:** Configure `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` on Vercel/Netlify/Cloudflare Pages (SPA rewrites now included in repo).
-5. **P1 — Auth & Secret Hygiene:** Enable **Leaked Password Protection** in Supabase Auth and separate server-only secrets out of any developer `.env` used for Flutter builds (follow `.env.example`).
-6. **P2 — Database Policy & Phase 12:** Tighten `standard_rate_cards` `SELECT` policy to remove the duplicate permissive policy warning; schedule `MechanicHomeScreen` dark-card migration (`NFR-09`).
+   - **aamarPay:** Re-run the 10 remaining live sandbox E2E tests once `sandbox.aamarpay.com` recovers (still timed out at TCP connect on 2026-12-30).
+   - **SSLCommerz:** Retained as legacy fallback; resolve sandbox credential `502` response in Supabase Secrets / SSLCommerz portal if relying on SSLCommerz before aamarPay recovers.
+2. **P0 — Android Production Upload Keystore:** Generate a production `.jks` keystore outside Git, copy `android/key.properties.example` → `android/key.properties` (gitignored), and configure CI secrets before Play Store release.
+3. **P1 — Admin Web Hosting & TOTP Enrollment:** Deploy `admin-web/` with `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`, set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets to the production origin, and enroll an admin TOTP factor (`auth.mfa_factors` currently `0`).
+4. **P1 — Auth & Secret Hygiene:** Enable **Leaked Password Protection** in Supabase Auth Dashboard and remove server-only secrets from any developer `.env` used for Flutter builds (follow `.env.example`).
+5. **P2 — Phase 12 Polish:** Schedule `MechanicHomeScreen` dark-card migration (`NFR-09`).
 
 ## 6. Not Tested in This Run
 - Live aamarPay E2E checkout/callback/verify/idempotency/cancel (blocked by external provider outage).

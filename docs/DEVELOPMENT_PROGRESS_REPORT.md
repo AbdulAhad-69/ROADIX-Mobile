@@ -1,11 +1,11 @@
 # ROADIX — Development Progress Report
 
-**Date:** 2026-12-29  
-**Scope:** 5-Objective Production Hardening Sprint (parallel swarm worktrees; local commits, **not yet pushed or deployed remotely**)  
-**Remote Baseline Project:** `rgzmoqpkugpcqfryrjkj` (untouched in this sprint)
+**Date:** 2026-12-30  
+**Scope:** Live Supabase deployment (Migrations 14–15 + 6 Edge Functions), Android release signing setup, permanent Guest/OTP removal cleanup, full verification & emulator update  
+**Remote Project:** `rgzmoqpkugpcqfryrjkj` *(Migrations 14–15 and 6 Edge Functions deployed live; uncommitted local edits left in working tree)*
 
 > [!NOTE]
-> This report distinguishes honestly between **completed locally** (implemented on worktree branches, pending coordinator merge + verifier sign-off), **pending remote deploy** (requiring explicit authorization for Supabase/hosting), and **blocked externally** (outside repository control).
+> All 5 objectives from commit `1c312e6` plus follow-up hardening are verified locally and deployed to remote Supabase (`rgzmoqpkugpcqfryrjkj`). Only external provider recovery (`sandbox.aamarpay.com`) and manual Dashboard/keystore/hosting tasks remain.
 
 ---
 
@@ -13,19 +13,20 @@
 
 | # | Objective | Owner Branch | Repo Status | Remote / External Status |
 |---|---|---|---|---|
-| 1 | **Complete Guest Login Removal** (UI, auth, routing, Edge Functions, additive Migration 15) | `auth-guest` (`e8649ec`) | **Complete & merged** (`cb87780`, PG18 `16 PASSED`) | **Pending remote deploy** (Migration 15 + 4 Edge Functions; keep Anonymous Sign-Ins disabled in Supabase Dashboard) |
-| 2 | **Admin Web Production Readiness & CORS Hardening** (SPA rewrites, lazy routes `<500 kB`, safe CSV export, `ADMIN_WEB_ALLOWED_ORIGINS`) | `admin-web` (`c61d950`) | **Complete & merged** (`cb87780`, `12/12` web, `14/14` CORS, max chunk `232.04 kB`) | **Pending hosting deploy & secret setup** (`VITE_SUPABASE_*`, `ADMIN_WEB_ALLOWED_ORIGINS`) |
-| 3 | **Mobile Latency, Theme Clarity & Error-State Polish** (`SplashScreen` 1.6s delay removed, dead guest fallback removed, `MechanicShell` theme reconciled) | `mobile-pay-perf` (`b8a0af5`) | **Complete & merged** (`cb87780`, `flutter analyze` 0 issues) | **Pending device rebuild & cold-start timing check** |
-| 4 | **Payment Gateway Modernization** (aamarPay promoted as primary online option; SSLCommerz retained as legacy/fallback with retirement gate) | `mobile-pay-perf` (`b8a0af5`) | **Complete & merged** (`cb87780`) | **Blocked externally** — `sandbox.aamarpay.com/jsonpost.php` timed out on 2026-12-29 probe (`aamarpay.com/` HTTP 200) |
-| 5 | **GitHub CI/CD, Secret Hygiene, Repo Cleanup & Documentation Overhaul** (`.github/workflows/ci.yml`, PR template, `CONTRIBUTING.md`, `.env.example`, archived legacy reports, Mermaid README, refreshed docs) | `repo-docs` (`4950dac`) | **Complete & merged** (`cb87780`; `.env.example` test assertion synced) | Ready for push to trigger GitHub Actions CI |
+| 1 | **Complete Guest Login & SMS OTP Removal** (UI, auth, routing, Edge Functions, additive Migration 15, docs/SQL suites) | `main` (`1c312e6` + working tree) | **Complete** (`flutter test` `495/495`, PG18 `93/93` SQL assertions) | **Deployed live** (Migration 14 `20261229205929`, Migration 15 `20261229210033`, `cloudinary-sign` v5, `aamarpay-init` v3, `aamarpay-verify` v3, `sslcommerz-init` v6) |
+| 2 | **Admin Web Production Readiness & CORS Hardening** (SPA rewrites, lazy routes `<500 kB`, safe CSV export, `ADMIN_WEB_ALLOWED_ORIGINS`) | `main` (`1c312e6`) | **Complete** (`12/12` web, `14/14` CORS, max chunk `232.04 kB`) | **Edge Functions deployed live** (`admin-kyc-signed-url` v3, `admin-revoke-session` v3; CORS verified `200`/`403`). Hosting deploy, `VITE_SUPABASE_*`, `ADMIN_WEB_ALLOWED_ORIGINS` & TOTP enrollment pending |
+| 3 | **Mobile Latency, Theme Clarity & Error-State Polish** (`SplashScreen` 1.6s delay removed, dead guest fallback removed, `error_formatter.dart` cleaned, `MechanicShell` theme reconciled) | `main` (`1c312e6` + working tree) | **Complete** (`flutter analyze` 0 issues) | **Installed & visually verified on `emulator-5554`** (`FATAL_EXCEPTIONS=0`, `next_01_login_no_guest.png`, `next_02_signup_roles.png`) |
+| 4 | **Payment Gateway Modernization** (aamarPay promoted as primary online option; SSLCommerz retained as legacy/fallback) | `main` (`1c312e6`) | **Complete** | **Blocked externally** — `sandbox.aamarpay.com/jsonpost.php` timed out at `5.01s` on 2026-12-30 |
+| 5 | **Android Release Signing, CI/CD, Secret Hygiene & Docs** (`build.gradle.kts` fail-fast `key.properties` loader, `key.properties.example`, `.github/workflows/ci.yml`, `SRS_TRACEABILITY_MATRIX.md`, archived reports) | `main` (`1c312e6` + working tree) | **Complete** (debug APK builds cleanly in `114.4s`) | Production upload keystore pending outside Git |
 
-> **Integrated Verification Snapshot (`main` at `cb87780`, verifier #15):**
-> - `flutter analyze`: PASS (`No issues found! (ran in 4.2s)`)
-> - `flutter test`: `+494 -1` solely due to `cloudinary_and_brand_assets_test.dart:141` asserting old `CLOUDINARY_CLOUD_NAME=kefzjqi3` in `.env.example` (fixed in this follow-up commit; re-verification pending)
-> - `node --test supabase/tests/*.test.mjs`: PASS (`tests 34 | pass 34 | fail 0`)
-> - `admin-web`: `typecheck` PASS, `npm test` PASS (`12/12`), `npm run build` PASS (max JS chunk `vendor-supabase` `232.04 kB` < `500 kB`, 0 warnings, `dist/_redirects` present)
-> - Ephemeral PG18.7 replay (port `55432`, cleaned up): Migrations `08`–`15` OK, `disable_guest_anonymous_tests.sql` PASS (`16 PASSED`); pre-Migration-15 anonymous-guest assertions fail as expected with `ERROR: Active authentication session required.`
-> - Secret hygiene scan: `0` hits in `lib/`, `admin-web/src/`, `admin-web/dist/`, `.env.example`, docs, and `.github/`
+> **Verified Snapshot (2026-12-30):**
+> - `flutter analyze`: **PASS** (`No issues found! (ran in 52.9s)`)
+> - `flutter test`: **PASS** (`495 / 495` tests passed)
+> - `node --test supabase/tests/*.test.mjs`: **PASS** (`34 / 34` passed)
+> - `admin-web`: `typecheck` **PASS**, `npm test` **PASS** (`12 / 12`), `vite build` **PASS** (`1.58s`, max chunk `vendor-supabase` `232.04 kB` `<500 kB`, 0 warnings)
+> - Ephemeral PG18.7 replay (Migrations `08`–`15`, port `55432`, cleaned up): **PASS** (`disable_guest_anonymous_tests.sql`: `16`, `phase2_migration13_security_tests.sql`: `68`, `stage10_1_guest_callback_phone_tests.sql`: `9` → **`93 / 93` assertions passed**)
+> - Live Supabase (`rgzmoqpkugpcqfryrjkj`): Migrations 14 & 15 active, `9/9` Edge Functions `ACTIVE`, `multiple_permissive_policies` warnings **`0`**, anonymous `is_active_session()` = `FALSE`, CORS `200`/`403` verified, `10/10` baseline row counts intact
+> - Emulator (`emulator-5554`): `flutter build apk --debug` (`114.4s`) + `adb install -r` `Success`, `FATAL_EXCEPTIONS=0`, login & signup screenshots visually inspected
 
 ---
 
@@ -74,10 +75,11 @@
 
 ---
 
-## Remaining Blockers Requiring User Action / External Recovery
+## Remaining Manual Actions & External Dependencies
 
-1. **Authorization to push & deploy remotely** (Migration 15, hardened Edge Functions, `ADMIN_WEB_ALLOWED_ORIGINS`, Admin Web hosting env).
-2. **Android release signing keystore** (`android/app/build.gradle.kts` currently uses debug signing for `release`).
+1. **Production Android upload keystore:** Generate `.jks` outside Git and create gitignored `android/key.properties` from `android/key.properties.example`.
+2. **Admin Web production deploy & MFA:** Deploy `admin-web/` with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`, set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets, and enroll an admin TOTP factor.
 3. **Supabase Auth Dashboard setting:** Enable **Leaked Password Protection** (`HaveIBeenPwned`).
-4. **External payment gateway uptime:** Re-run 10 aamarPay sandbox E2E tests once `sandbox.aamarpay.com` recovers; only then execute SSLCommerz retirement.
-5. **Phase 12 backlog:** `MechanicHomeScreen` dark-card migration (`NFR-09`), FCM/APNs push alerts (`FR-T03`), native foreground location service (`FR-T05`), offline sync queue (`NFR-06`), and flatbed towing escalation (`FR-T08`).
+4. **Root `.env` secret hygiene:** Move server-only secrets (`SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) out of any local `.env` used for Flutter builds.
+5. **External payment gateway uptime:** Re-run the 10 aamarPay sandbox E2E tests once `sandbox.aamarpay.com` recovers; keep SSLCommerz as legacy fallback until then.
+6. **Phase 12 backlog:** `MechanicHomeScreen` dark-card migration (`NFR-09`), FCM/APNs push alerts (`FR-T03`), native foreground location service (`FR-T05`), offline sync queue (`NFR-06`), and flatbed towing escalation (`FR-T08`).

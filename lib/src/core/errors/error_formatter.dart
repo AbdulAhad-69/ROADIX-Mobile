@@ -17,7 +17,7 @@ class ErrorFormatter {
       }
       if (lower.contains('anonymous_provider_disabled') ||
           lower.contains('anonymous sign-ins are disabled')) {
-        return 'Guest emergency sessions are disabled on this server. Sign in with Email or Google, or dial 999 directly.';
+        return 'Guest accounts are not supported. Sign in with Email or Google.';
       }
       if (lower.contains('user already registered')) {
         return 'An account with this email already exists. Please sign in.';

@@ -355,96 +355,80 @@ BEGIN
 END $$;
 
 -- ============================================================================
--- SECTION 4: Anonymous Guest Emergency SOS & Isolation
+-- SECTION 4: Anonymous Guest Access Permanently Disabled (Migration 15)
 -- ============================================================================
 DO $$
 DECLARE
     v_guest_id  UUID := '44444444-4444-4444-8444-444444444444';
     v_s_guest   UUID := 'aaaa4444-4444-4444-8444-444444444444';
     v_now_epoch BIGINT := floor(extract(epoch FROM now()))::BIGINT;
-    v_res       JSONB;
-    v_req1      UUID;
-    v_req2      UUID;
-    v_req3      UUID;
     v_failed    BOOLEAN;
-    v_cnt       INTEGER;
 BEGIN
     SET LOCAL ROLE authenticated;
     PERFORM pg_temp.set_jwt(v_guest_id, v_s_guest, v_now_epoch, 'aal1', '[{"method":"anonymous"}]'::JSONB, TRUE);
 
-    -- 4.1 Guest creates SOS request -> succeeds
-    v_res := public.create_service_request(
-        23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara Sector 7',
-        '{"make":"Toyota","model":"Corolla","type":"Passenger Car"}'::JSONB,
-        'Battery Jumpstart', ARRAY['Dead battery'], NULL, '{}'::TEXT[], FALSE
-    );
-    v_req1 := (v_res ->> 'id')::UUID;
-    PERFORM pg_temp.assert_true(v_req1 IS NOT NULL, 'GuestSOS', 'Anonymous guest creates SOS service request');
+    -- 4.1 Anonymous session is unconditionally inactive post-Migration-15
+    PERFORM pg_temp.assert_true(public.is_active_session() = FALSE, 'GuestDisabled', 'Anonymous session fails is_active_session()');
 
-    -- 4.2 Guest reads own request & active dispatch status
-    SELECT count(*) INTO v_cnt FROM public.service_requests WHERE id = v_req1;
-    PERFORM pg_temp.assert_true(v_cnt = 1, 'GuestSOS', 'Guest reads own SOS service request');
-    PERFORM pg_temp.assert_true(
-        (public.get_active_dispatch_status(v_req1) ->> 'request_status') = 'searching',
-        'GuestSOS', 'Guest calls get_active_dispatch_status on own request'
-    );
-
-    -- 4.3 Guest blocked from creating 2nd concurrent active request (1-active limit)
+    -- 4.2 Anonymous user blocked from creating service requests
     v_failed := FALSE;
     BEGIN
         PERFORM public.create_service_request(
             23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara Sector 7',
             '{"make":"Toyota","model":"Corolla","type":"Passenger Car"}'::JSONB,
-            'Flat Tire', '{}'::TEXT[], NULL, '{}'::TEXT[], FALSE
+            'Battery Jumpstart', ARRAY['Dead battery'], NULL, '{}'::TEXT[], FALSE
         );
     EXCEPTION WHEN OTHERS THEN
         v_failed := TRUE;
     END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked from >1 concurrent active request');
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from create_service_request');
 
-    -- 4.4 Guest cancels -> retries (2nd, 3rd allowed); 4th in 1 hour blocked
-    UPDATE public.service_requests SET status = 'cancelled', cancellation_reason = 'Retry' WHERE id = v_req1;
-    v_req2 := (public.create_service_request(23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara', '{"type":"Passenger Car"}'::JSONB, 'Flat Tire', '{}'::TEXT[], NULL, '{}'::TEXT[], FALSE) ->> 'id')::UUID;
-    UPDATE public.service_requests SET status = 'cancelled', cancellation_reason = 'Retry' WHERE id = v_req2;
-    v_req3 := (public.create_service_request(23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara', '{"type":"Passenger Car"}'::JSONB, 'Flat Tire', '{}'::TEXT[], NULL, '{}'::TEXT[], FALSE) ->> 'id')::UUID;
-    UPDATE public.service_requests SET status = 'cancelled', cancellation_reason = 'Retry' WHERE id = v_req3;
+    -- 4.3 Anonymous user blocked from inserting profiles, vehicles, wallets, emergency_contacts, mechanic_profiles
+    v_failed := FALSE;
+    BEGIN
+        INSERT INTO public.profiles (id, user_id, full_name, role) VALUES (v_guest_id, v_guest_id, 'Anon', 'motorist');
+    EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from inserting profiles');
 
     v_failed := FALSE;
     BEGIN
-        PERFORM public.create_service_request(23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara', '{"type":"Passenger Car"}'::JSONB, 'Flat Tire', '{}'::TEXT[], NULL, '{}'::TEXT[], FALSE);
-    EXCEPTION WHEN OTHERS THEN
-        v_failed := TRUE;
-    END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked on 4th request within 1 hour (3/hr limit)');
+        UPDATE public.profiles SET phone = '+8801799999999' WHERE id = v_guest_id;
+    EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
+    PERFORM pg_temp.assert_true(
+        v_failed OR (SELECT phone IS NULL FROM public.profiles WHERE id = v_guest_id),
+        'GuestDisabled', 'Anonymous session blocked from updating profiles.phone'
+    );
 
-    -- 4.5 Guest blocked from vehicles, wallets, emergency_contacts, mechanic_profiles
     v_failed := FALSE;
     BEGIN
         INSERT INTO public.vehicles (profile_id, make, model, type) VALUES (v_guest_id, 'Honda', 'Civic', 'Passenger Car');
     EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked from inserting vehicles');
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from inserting vehicles');
 
     v_failed := FALSE;
     BEGIN
         INSERT INTO public.wallets (profile_id, provider, account_number) VALUES (v_guest_id, 'bKash', '01700000000');
     EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked from inserting wallets');
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from inserting wallets');
 
     v_failed := FALSE;
     BEGIN
         INSERT INTO public.emergency_contacts (profile_id, name, phone, relationship) VALUES (v_guest_id, 'Mom', '01711111111', 'Mother');
     EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked from inserting emergency_contacts');
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from inserting emergency_contacts');
 
     v_failed := FALSE;
     BEGIN
         INSERT INTO public.mechanic_profiles (profile_id, workshop_name, workshop_address) VALUES (v_guest_id, 'Fake', 'Fake');
     EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
-    PERFORM pg_temp.assert_true(v_failed, 'GuestSOS', 'Guest blocked from creating mechanic_profile');
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from creating mechanic_profile');
 
-    -- 4.6 Guest can view nearby verified workshops directory
-    SELECT count(*) INTO v_cnt FROM public.list_nearby_verified_workshops(23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 10000.0::DOUBLE PRECISION);
-    PERFORM pg_temp.assert_true(v_cnt = 1, 'GuestSOS', 'Guest sees active verified workshop (excludes inactive mech2)');
+    -- 4.4 Anonymous user blocked from nearby verified workshops directory
+    v_failed := FALSE;
+    BEGIN
+        PERFORM * FROM public.list_nearby_verified_workshops(23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 10000.0::DOUBLE PRECISION);
+    EXCEPTION WHEN OTHERS THEN v_failed := TRUE; END;
+    PERFORM pg_temp.assert_true(v_failed, 'GuestDisabled', 'Anonymous session blocked from list_nearby_verified_workshops');
 
     RESET ROLE;
 END $$;
