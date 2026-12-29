@@ -138,7 +138,7 @@ void main() {
     });
 
     testWidgets(
-        'T5.1.4: Rapid multi-tap on Guest Access button opens Emergency Guest Dispatch cleanly without crashes',
+        'T5.1.4: LoginScreen omits Guest Access and handles rapid Sign-In/Sign-Up toggle without crashes',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -150,15 +150,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final guestBtn = E2EFinders.guestAccessButton;
-      expect(guestBtn, findsOneWidget);
-
-      await tester.tap(guestBtn);
+      expect(E2EFinders.guestAccessButton, findsNothing);
+      await tester.tap(find.text('Need a new account? Sign Up'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Already have an account? Sign In'));
+      await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
+      expect(find.text('Sign In with Email'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

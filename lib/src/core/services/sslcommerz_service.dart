@@ -40,8 +40,9 @@ class SSLCommerzSessionResult {
   }
 }
 
-/// Orchestrates SSLCommerz gateway initiation via `sslcommerz-init` and cash
-/// settlement via `confirm_cash_settlement` RPC.
+/// Legacy fallback orchestrator for SSLCommerz gateway initiation via
+/// `sslcommerz-init` and cash settlement via `confirm_cash_settlement` RPC.
+/// Retained until live aamarPay sandbox E2E verification passes.
 class SSLCommerzService {
   final SupabaseService? _injectedService;
 

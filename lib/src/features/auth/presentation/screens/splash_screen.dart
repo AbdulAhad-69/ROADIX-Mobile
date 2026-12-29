@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/network/supabase_service.dart';
@@ -20,7 +19,6 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _progressController;
-  Timer? _navTimer;
 
   @override
   void initState() {
@@ -37,7 +35,9 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 1800),
     )..repeat();
 
-    _navTimer = Timer(const Duration(milliseconds: 1600), _routeFromSplash);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _routeFromSplash();
+    });
   }
 
   Future<void> _routeFromSplash() async {
@@ -87,7 +87,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _navTimer?.cancel();
     _progressController.dispose();
     super.dispose();
   }

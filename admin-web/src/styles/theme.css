@@ -132,6 +132,23 @@ body,
   color: #a7f3d0;
 }
 
+.notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.route-fallback {
+  padding: 24px 0;
+  max-width: 420px;
+}
+
+.empty-cell-actions {
+  margin-top: 10px;
+}
+
 .compact-button {
   height: 36px;
   padding: 0 14px;

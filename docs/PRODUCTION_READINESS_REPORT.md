@@ -1,13 +1,14 @@
 # ROADIX Production Readiness & Full Application Regression Report
 
-**Date:** 2026-12-23  
+**Date:** 2026-12-29 *(updated from Phase 9 baseline 2026-12-23)*  
 **Supabase Project:** `rgzmoqpkugpcqfryrjkj`  
 **Android Emulator:** `emulator-5554` (Pixel 7 Pro)
 
 ## Milestone Status Summary
 
-- **Phase 8 — aamarPay Integration:** **Closed — Implementation and deployment complete; sandbox E2E verification blocked by external provider connectivity.** (`sandbox.aamarpay.com` / `103.42.4.23` and `secure.aamarpay.com` unreachable at TCP connect; `https://aamarpay.com/` returned `HTTP 500` during Phase 8.1.) See [AAMARPAY_INTEGRATION.md](AAMARPAY_INTEGRATION.md).
-- **Phase 9 — Production Readiness & Full Application Regression:** **Completed (audit & regression only; zero source, schema, or deployed Edge Function changes made).** Core platform flows pass; production launch blockers are listed below for approval before remediation.
+- **Phase 8 — aamarPay Integration:** **Deployed (`v2`) and promoted as primary online checkout option locally; sandbox E2E verification remains blocked by external provider connectivity.** (`sandbox.aamarpay.com` / `103.42.4.23` and `secure.aamarpay.com` timed out at TCP connect during Phase 8.1.) See [AAMARPAY_INTEGRATION.md](AAMARPAY_INTEGRATION.md).
+- **Phase 9 — Production Readiness & Full Application Regression:** **Completed** (`489/489` Flutter tests, `19/19` Edge tests, `8/8` Admin Web tests, live RLS/Admin MFA checks passed on 2026-12-23 baseline).
+- **Phase 10 — Current Remediation Sprint (Local Branches, Pending Merge & Remote Deploy):** Guest Login removal + Migration 15, Admin Web SPA rewrites/code-splitting/CSV export/CORS allowlisting, `SplashScreen` startup latency fix (`NFR-01`), aamarPay promotion with SSLCommerz retained as legacy, GitHub CI + docs overhaul. See [DEVELOPMENT_PROGRESS_REPORT.md](DEVELOPMENT_PROGRESS_REPORT.md) for current branch status and coordinator-verified test counts.
 
 ---
 
@@ -71,16 +72,16 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 | Area | Status | Finding |
 |---|---|---|
 | Live Edge Functions (`9` deployed) | **PASS** | All `ACTIVE` with correct `verify_jwt` (`false` only on `aamarpay-ipn` and `sslcommerz-ipn`). All `13` inspected core `SECURITY DEFINER` RPCs have pinned `search_path`. |
-| **Supabase Auth — Anonymous Sign-Ins** | **BLOCKER** | Disabled (`422`). Blocks no-account Guest SOS dispatch until enabled in Supabase Dashboard. |
+| **Supabase Auth — Anonymous Sign-Ins** | **RESOLVED (Policy Change)** | Anonymous Guest Login removed from product scope. Local branch removes Guest UI/auth/routing, rejects `is_anonymous` (`403`) in Edge Functions, and adds **Migration 15** (`is_active_session()` fails closed). Keep Anonymous Sign-Ins disabled in Supabase Dashboard; deploy Migration 15 + Edge Functions remotely. |
 | **Supabase Auth — Leaked Password Protection** | **WARN** | `auth_leaked_password_protection` disabled (`HaveIBeenPwned` check off). |
 | **Supabase Security Advisor — PostGIS lints** | **INFO/NOISE** | `spatial_ref_sys` RLS disabled (system table), `postgis` in `public`, 3 `st_estimatedextent` PostGIS overloads executable by `anon`/`authenticated`. `31` ROADIX `SECURITY DEFINER` RPCs are flagged by default lint but enforce internal auth/role/MFA checks. |
 | **Supabase Performance Advisor** | **WARN/INFO** | `multiple_permissive_policies` on `public.standard_rate_cards` (`rate_cards_admin_write`, `rate_cards_select_all`); `6` `unused_index` INFO items (expected at low QA volume). |
-| **Edge Function CORS** | **WARN** | All 7 authenticated functions use `Access-Control-Allow-Origin: *`. Restrict `admin-kyc-signed-url` and `admin-revoke-session` to the deployed Admin Web origin before production launch. |
+| **Edge Function CORS** | **FIXED LOCALLY / PENDING DEPLOY** | `admin-kyc-signed-url` and `admin-revoke-session` updated on the `admin-web` branch to enforce `ADMIN_WEB_ALLOWED_ORIGINS` allowlist instead of `*`. Deploy remotely and set secret before production launch. |
 | **Root `.env` Secret Hygiene** | **WARN** | Gitignored root `.env` co-locates server-only secrets (`SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) with client keys. **Never** run release builds with `--dart-define-from-file=.env`. Separate server secrets into Supabase Secrets / CI only. |
 | **Android Release Signing** | **BLOCKER** | `android/app/build.gradle.kts` `release` buildType still uses `signingConfigs.getByName("debug")`. Configure a production upload keystore before Play Store release. |
 | **Android Deep Links** | **PASS** | `AndroidManifest.xml` declares intent filters for `io.supabase.roadix://login-callback` and `io.supabase.roadix://payment-callback`. |
-| **Admin Web Deployment Config** | **BLOCKER** | `admin-web/` has no `.env` (expected; configure `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` in hosting CI/CD) and **no SPA rewrite config** (`vercel.json`, `netlify.toml`, `_redirects`, or Nginx fallback), so refreshing deep routes like `/dashboard` or `/kyc` will 404 on static hosts. |
-| **Admin Web Bundle Size** | **INFO** | `dist/assets/index-Bakqfkc9.js` is `570.24 kB` (`>500 kB` Vite warning). |
+| **Admin Web Deployment Config** | **FIXED LOCALLY / PENDING HOSTING** | `admin-web/vercel.json` and `admin-web/public/_redirects` added on `admin-web` branch for SPA deep-route fallbacks. Configure `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` in hosting CI/CD before deploy. |
+| **Admin Web Bundle Size** | **FIXED LOCALLY** | Route lazy-loading (`React.lazy` + `Suspense`) and `manualChunks` (`vendor-react`, `vendor-supabase`) added on `admin-web` branch to eliminate the `>500 kB` single-chunk warning. |
 
 ---
 
@@ -89,11 +90,11 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 1. **P0 — External Payment Gateways:**
    - **aamarPay:** Re-run the 10 remaining live sandbox E2E tests once `sandbox.aamarpay.com` recovers (including Android WebView checkout with the rebuilt APK). Keep disabled/unpromoted for production until verified.
    - **SSLCommerz:** Resolve the separate Phase 7.2 sandbox credential `502` response in Supabase Secrets / SSLCommerz portal before relying on SSLCommerz in production.
-2. **P0 — Guest SOS Anonymous Sign-Ins:** Enable **Anonymous Sign-Ins** in **Supabase Dashboard → Authentication → Providers → Anonymous** (confirming rate limits / abuse rules match Migration 13).
+2. **P0 — Remote Deployment of Hardening Changes:** Apply Migration 15 (`disable_guest_anonymous_access`) and redeploy hardened Edge Functions (`aamarpay-init`, `aamarpay-verify`, `cloudinary-sign`, `sslcommerz-init`, `admin-kyc-signed-url`, `admin-revoke-session`), and set `ADMIN_WEB_ALLOWED_ORIGINS`. *(Guest Login is intentionally removed — keep Anonymous Sign-Ins disabled in Dashboard.)*
 3. **P0 — Android Release Signing:** Replace debug signing in `android/app/build.gradle.kts` with a production keystore via `key.properties` / CI secrets.
-4. **P1 — Admin Web Hosting & SPA Rewrites:** Add host-specific SPA fallback routing and configure `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` at build time.
-5. **P1 — Auth & CORS Hardening:** Enable **Leaked Password Protection** in Supabase Auth, restrict CORS origin on `admin-kyc-signed-url` / `admin-revoke-session`, and remove server-only secrets from the developer root `.env` (keep only in Supabase Edge Function Secrets).
-6. **P2 — Hygiene / Performance:** Code-split `admin-web` bundle and tighten `standard_rate_cards` `SELECT` policy to eliminate the duplicate permissive policy warning.
+4. **P1 — Admin Web Hosting Env:** Configure `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` on Vercel/Netlify/Cloudflare Pages (SPA rewrites now included in repo).
+5. **P1 — Auth & Secret Hygiene:** Enable **Leaked Password Protection** in Supabase Auth and separate server-only secrets out of any developer `.env` used for Flutter builds (follow `.env.example`).
+6. **P2 — Database Policy & Phase 12:** Tighten `standard_rate_cards` `SELECT` policy to remove the duplicate permissive policy warning; schedule `MechanicHomeScreen` dark-card migration (`NFR-09`).
 
 ## 6. Not Tested in This Run
 - Live aamarPay E2E checkout/callback/verify/idempotency/cancel (blocked by external provider outage).

@@ -1,0 +1,101 @@
+name: ROADIX CI
+
+on:
+  push:
+    branches: [main, 'feat/*', 'fix/*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-hygiene:
+    name: Secret Hygiene Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan client source trees for server secrets and private keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATTERN='service_role|SUPABASE_SERVICE_ROLE_KEY|SSLCOMMERZ_STORE_PASSWD|CLOUDINARY_API_SECRET|AAMARPAY_SIGNATURE_KEY|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'
+          if grep -rnE --exclude-dir=node_modules --exclude-dir=dist "$PATTERN" lib/ admin-web/src/; then
+            echo "::error::Forbidden server secret or private key reference found in client source."
+            exit 1
+          fi
+          echo "Secret hygiene scan passed: zero matches in lib/ and admin-web/src/."
+
+      - name: Check no tracked .env files exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          BAD_ENV=$(git ls-files | grep -E '(^|/)\.env($|\.(local|development|production|staging)$)' || true)
+          if [ -n "$BAD_ENV" ]; then
+            echo "::error::Tracked .env file detected: $BAD_ENV"
+            exit 1
+          fi
+          echo "Tracked .env check passed."
+
+  flutter:
+    name: Flutter Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        env:
+          NO_PROXY: '127.0.0.1,localhost'
+        run: flutter test
+
+  edge-and-admin-web:
+    name: Edge Functions & Admin Web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+
+      - name: Run Edge Function unit & security tests
+        run: node --test supabase/tests/*.test.mjs
+
+      - name: Install Admin Web dependencies
+        working-directory: admin-web
+        run: npm ci
+
+      - name: Typecheck Admin Web
+        working-directory: admin-web
+        run: npm run typecheck
+
+      - name: Test Admin Web
+        working-directory: admin-web
+        run: npm test
+
+      - name: Build Admin Web
+        working-directory: admin-web
+        run: npm run build

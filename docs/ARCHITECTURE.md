@@ -1,22 +1,28 @@
 # ROADIX — System Architecture Specification
 
-**Status:** Overhauled & Verified Architecture (Feature-First Flutter Client + Supabase)  
-**Architecture Style:** Feature-First + App + Core + Shared  
-**Target Platforms:** Android, iOS, and Flutter Web (Chrome)
+**Status:** Current Architecture (Flutter Dual-Shell Mobile + Independent React Admin Web + Supabase)  
+**Architecture Style:** Feature-First Flutter (`lib/src/`) + Standalone Admin SPA (`admin-web/`) + Supabase-First Backend  
+**Target Platforms:** Android, iOS (Flutter); Desktop/Tablet Web (`admin-web/`)
 
 ---
 
 ## 1. System Context & Architecture Overview
 
-ROADIX is a cross-platform roadside emergency assistance application backed by Supabase (PostgreSQL + PostGIS, Auth, RLS, Realtime, Edge Functions), Geoapify + MapLibre GL + OpenStreetMap Nominatim/OSRM for maps and routing, Cloudinary CDN for media, and SSLCommerz + Cash settlement.
+ROADIX serves three role-isolated experiences from one shared **Supabase** backend (PostgreSQL + PostGIS, Auth, RLS, Storage, Realtime, Edge Functions):
+
+1. **Motorist Shell (Flutter)** — Emergency triage, live dispatch tracking, quotation approval, online/cash settlement, and rescue history.
+2. **Mechanic Shell (Flutter)** — Same mobile binary with isolated routing/shell for KYC submission (private `mechanic-verifications` bucket), duty toggle, incoming offers, diagnostic quotes, earnings, and job history.
+3. **Admin Operations Portal (`admin-web/`)** — Independent React 19 + TypeScript + Vite SPA gated by server-side `is_admin_mfa()` (`aal2` + verified TOTP factor).
+
+External integrations: **MapLibre GL + Geoapify + OpenFreeMap + Nominatim + OSRM** (maps/geocoding/routing), **Cloudinary CDN** (avatars & fault photos via `cloudinary-sign`), **aamarPay** (primary online payment gateway, sandbox E2E pending provider recovery), and **SSLCommerz** (legacy/fallback retained until aamarPay E2E passes).
 
 ```mermaid
-graph TB
-    subgraph Client["ROADIX Flutter Client (lib/src/)"]
+flowchart TB
+    subgraph Mobile["ROADIX Flutter Client (lib/src/)"]
         direction TB
-        AppLayer["app/\nAppConfig, Theme (AppColors/AppTheme), GoRouter (AppRoutes, RouteGuards)"]
-        CoreLayer["core/\nSupabaseService, Riverpod Providers, ErrorFormatter, CloudinaryService, GeocodingService, InvoicePdfService, NotificationsService, SSLCommerzService, Geometry/Phone Utils"]
-        SharedLayer["shared/widgets/\nBrandLogo, RoadixAvatar, RoadixMapView, RoadixPressable, VehicleIllustration"]
+        AppLayer["app/\nAppConfig, Themes (Motorist/Mechanic), GoRouter & RouteGuards"]
+        CoreLayer["core/\nSupabaseService, AuthAccountContext, Riverpod Providers,\nAamarPayService, SslcommerzService (legacy), CloudinaryService,\nGeocodingService, InvoicePdfService, NotificationsService"]
+        SharedLayer["shared/widgets/\nBrandLogo, RoadixAvatar, RoadixMapView, RoadixPressable"]
         FeaturesLayer["features/\nauth · motorist_home · emergency_triage · dispatch · activity · profile · mechanic"]
 
         AppLayer --> CoreLayer
@@ -25,114 +31,84 @@ graph TB
         FeaturesLayer --> AppLayer
     end
 
-    subgraph Backend["Supabase & External Infrastructure"]
-        Auth["Supabase Auth\n(Email/Password, Google OAuth, Anonymous Guest)"]
-        Postgres[("PostgreSQL + PostGIS\nRLS, Triggers, Security-Definer RPCs")]
-        Realtime["Supabase Realtime\n(Offers & Active Dispatch Status)"]
-        Edge["Supabase Edge Functions (Deno)\ndispatch-orchestrator · sslcommerz-init · sslcommerz-ipn · cloudinary-sign"]
-        Maps["Maps & Routing\nMapLibre GL + Geoapify + Nominatim + OSRM"]
-        Media["Cloudinary CDN\nAvatars & Fault Evidence"]
-        Pay["SSLCommerz Gateway\n(In-App WebView / Web Handoff + IPN)"]
+    subgraph Admin["ROADIX Admin Web (admin-web/src/)"]
+        AdminPages["Lazy-Loaded Pages (12)\nOverview · LiveRadar · Dispatches · KycQueue\nUsers · Financials · RateCards · AuditLogs\nLogin · MfaEnroll · MfaChallenge · Unauthorized"]
+        AdminApi["adminApi.ts + AdminAuthContext\n(aal2 TOTP gate, CSV export)"]
+        AdminPages --> AdminApi
     end
 
-    Client -->|PostgREST & RPC| Postgres
-    Client -->|GoTrue| Auth
-    Client -->|WebSocket| Realtime
-    Client -->|HTTPS| Edge
-    Client -->|Tiles / Geocoding / Routes| Maps
-    Client -->|Multipart HTTPS| Media
-    Client -->|Checkout Session| Pay
+    subgraph Backend["Supabase & External Infrastructure"]
+        Auth["Supabase Auth\n(Email/Password, Google OAuth, TOTP MFA;\nAnonymous guest login disabled)"]
+        Postgres[("PostgreSQL + PostGIS\nMigrations 01–15, RLS, Triggers,\nSecurity-Definer RPCs")]
+        Realtime["Supabase Realtime\n(Offers, Requests, Quotations)"]
+        Storage["Private Storage\n(mechanic-verifications)"]
+        Edge["Edge Functions (Deno)\ndispatch-orchestrator · cloudinary-sign\naamarpay-init/verify/ipn\nsslcommerz-init/ipn (legacy)\nadmin-kyc-signed-url · admin-revoke-session"]
+        Maps["Maps & Routing\nMapLibre GL + Geoapify + OpenFreeMap + Nominatim"]
+        Media["Cloudinary CDN\nAvatars & Fault Evidence"]
+        Pay["aamarPay (Primary) · SSLCommerz (Legacy)"]
+    end
+
+    Mobile -->|PostgREST / RPC| Postgres
+    Mobile -->|GoTrue| Auth
+    Mobile -->|WebSocket| Realtime
+    Mobile -->|HTTPS| Edge
+    Mobile -->|Tiles / Geocoding| Maps
+    Mobile -->|Signed Upload| Media
+
+    Admin -->|aal2 RPC| Postgres
+    Admin -->|GoTrue MFA| Auth
+    Admin -->|CORS-restricted HTTPS| Edge
+
+    Edge --> Pay
+    Edge --> Media
+    Edge --> Storage
+    Edge --> Postgres
 ```
 
 ---
 
-## 2. Actual Directory Structure (`lib/`)
+## 2. Repository Directory Structure
 
 ```text
-lib/
-├── main.dart
-└── src/
-    ├── app/
-    │   ├── app.dart
-    │   ├── config/app_config.dart
-    │   ├── router/
-    │   │   ├── app_router.dart
-    │   │   ├── app_routes.dart
-    │   │   └── route_guards.dart
-    │   └── theme/
-    │       ├── app_colors.dart
-    │       └── app_theme.dart
-    ├── core/
-    │   ├── errors/error_formatter.dart
-    │   ├── models/geo_point.dart
-    │   ├── network/
-    │   │   ├── supabase_providers.dart
-    │   │   └── supabase_service.dart
-    │   ├── services/
-    │   │   ├── cloudinary_service.dart
-    │   │   ├── geocoding_service.dart
-    │   │   ├── invoice_pdf_service.dart
-    │   │   ├── notifications_service.dart
-    │   │   └── sslcommerz_service.dart
-    │   └── utils/
-    │       ├── geometry_utils.dart
-    │       └── phone_utils.dart
-    ├── shared/widgets/
-    │   ├── brand_logo.dart
-    │   ├── roadix_avatar.dart
-    │   ├── roadix_map_view.dart
-    │   ├── roadix_pressable.dart
-    │   └── vehicle_illustration.dart
-    └── features/
-        ├── activity/presentation/screens/activity_screen.dart
-        ├── auth/presentation/screens/
-        │   ├── login_screen.dart
-        │   ├── profile_setup_screen.dart
-        │   └── splash_screen.dart
-        ├── dispatch/presentation/
-        │   ├── screens/
-        │   │   ├── dispatch_screen.dart
-        │   │   └── sslcommerz_checkout_screen.dart
-        │   └── widgets/
-        │       ├── dispatch_quotation_sheet.dart
-        │       ├── dispatch_radar_view.dart
-        │       ├── dispatch_review_dialog.dart
-        │       └── dispatch_settlement_sheet.dart
-        ├── emergency_triage/
-        │   ├── application/triage_controller.dart
-        │   ├── domain/models/triage_state.dart
-        │   └── presentation/screens/
-        │       ├── fault_details_screen.dart
-        │       ├── location_confirm_screen.dart
-        │       ├── location_permission_screen.dart
-        │       └── vehicle_select_screen.dart
-        ├── mechanic/presentation/
-        │   ├── screens/mechanic_home_screen.dart
-        │   └── widgets/
-        │       ├── mechanic_quote_sheet.dart
-        │       └── mechanic_verification_card.dart
-        ├── motorist_home/presentation/
-        │   ├── screens/
-        │   │   ├── emergency_home_screen.dart
-        │   │   └── sos_screen.dart
-        │   └── widgets/
-        │       ├── notifications_bottom_sheet.dart
-        │       └── search_bottom_sheet.dart
-        └── profile/presentation/
-            ├── screens/profile_screen.dart
-            └── widgets/
-                ├── contact_editor_sheet.dart
-                ├── edit_profile_sheet.dart
-                ├── vehicle_editor_sheet.dart
-                └── wallet_editor_sheet.dart
+.
+├── .github/
+│   ├── workflows/ci.yml              # Secret scan, Flutter analyze/test, Edge & Admin Web CI
+│   └── pull_request_template.md      # Standard PR verification & security checklist
+├── admin-web/                        # Independent React + TS + Vite Admin Operations Portal
+│   ├── src/
+│   │   ├── auth/                     # AdminAuthContext
+│   │   ├── components/               # AdminLayout, AdminUi
+│   │   ├── pages/                    # 12 route pages (lazy-loaded)
+│   │   ├── routes/                   # ProtectedAdminRoute (aal2 guard)
+│   │   ├── services/                 # adminApi.ts (RPC + Edge calls)
+│   │   └── types/                    # admin.ts, auth.ts
+│   └── tests/                        # Node unit tests for auth state & modules
+├── lib/
+│   ├── main.dart
+│   └── src/
+│       ├── app/                      # app.dart, config/, router/, shells/, theme/
+│       ├── core/                     # errors/, models/, network/, services/, utils/
+│       ├── shared/widgets/           # BrandLogo, RoadixAvatar, RoadixMapView, etc.
+│       └── features/                 # auth, motorist_home, emergency_triage, dispatch,
+│                                     # activity, profile, mechanic
+├── supabase/
+│   ├── functions/                    # 9 Deno Edge Functions
+│   ├── migrations/                   # Additive migrations 01–15
+│   └── tests/                        # Node (.test.mjs) & PostgreSQL (.sql) tests
+├── docs/                             # Architecture, security, deployment, SRS & reports
+│   └── archive/                      # Historical root audit & phase reports (git mv)
+├── .env.example                      # Client-safe vs. server-only secret separation template
+├── CONTRIBUTING.md                   # Branching, Conventional Commits & secret rules
+└── README.md                         # Overview, Mermaid diagrams & status
 ```
 
 ---
 
-## 3. Authentication, Authorization & Security Model
+## 3. Authentication, Authorization & Security Boundaries
 
-- **Genuine Auth Only:** Email/Password, Google OAuth (`supabase.auth.signInWithOAuth`), and optional Supabase Anonymous Auth (`signInAnonymously()`) for Guest Dispatch. No local demo bypass or impersonation code exists.
-- **Server-Backed Role Guards:** `AppRouter` (`app_router.dart`) and `SupabaseService.getUserRole()` read roles exclusively from server-protected `profiles.role` (protected by `protect_profile_privileged_columns` trigger) and server-signed `app_metadata`. Client-editable `user_metadata` is never trusted for routing or permissions.
-- **Protected Routes:** `AppRoutes.publicPaths` allows only `/`, `/splash`, `/login`, and `/payment-callback`. `/sos`, `/home`, `/mechanic`, and all triage/profile/activity routes require an active Supabase session.
-- **Defense-in-Depth Persistence:** All client user-owned queries filter by `auth.uid()` alongside PostgreSQL RLS policies. Mechanics must complete real KYC submission (`submit_mechanic_verification`) and receive admin approval (`is_verified = true`) before toggling On-Duty.
-- **Web Compatibility:** `CloudinaryService` and `GeocodingService` use `package:http/http.dart` with explicit UTF-8 `bodyBytes` decoding (`jsonDecode(utf8.decode(...))`). `InvoicePdfService` and `SslcommerzCheckoutScreen` guard `dart:io` and WebView calls cleanly with `kIsWeb`.
+- **Registered Accounts Only (Guest Login Removed):** Motorists and Mechanics authenticate with Email/Password or Google OAuth. Anonymous guest login has been removed from Flutter UI/auth/routing, rejected (`403`) in payment/media Edge Functions, and blocked fail-closed in PostgreSQL `is_active_session()` via additive **Migration 15** (`20261229000015_disable_guest_anonymous_access.sql`, pending remote deploy).
+- **Authoritative Server Role & Session State:** `public.profiles` (`role`, `is_active`, `session_not_before`) is the single source of truth via `get_my_account_context()`. Client-editable `user_metadata` is never trusted for routing or permissions.
+- **Admin Privilege Isolation:** Admin users cannot sign up publicly and must use `admin-web/` with verified TOTP MFA (`aal2`) enforced by `public.is_admin_mfa()`. Privileged admin Edge Functions (`admin-kyc-signed-url`, `admin-revoke-session`) restrict CORS origins via `ADMIN_WEB_ALLOWED_ORIGINS`.
+- **Payment Integrity:** Online checkout (`aamarPay` primary, `SSLCommerz` legacy) never trusts client redirects or raw IPN payloads. Server-to-server verification confirms payment state before marking `transactions` and `service_requests` `completed`.
+- **Theme Architecture:** `MotoristTheme` serves Motorist flows. `MechanicShell` currently retains `MechanicTheme.industrialLight` for readability on existing light-coded cards; migrating `MechanicHomeScreen` cards to `MechanicTheme.dark` (`NFR-09`) is scheduled for Phase 12.
+- **Historical Context:** Earlier pre-split architecture notes are preserved in [docs/archive/ROADIX_PHASE_0_6_READINESS_AND_SECURITY_REVIEW.md](archive/ROADIX_PHASE_0_6_READINESS_AND_SECURITY_REVIEW.md) and [docs/archive/ROADIX_REVISED_ARCHITECTURE_AND_IMPLEMENTATION_ROADMAP.md](archive/ROADIX_REVISED_ARCHITECTURE_AND_IMPLEMENTATION_ROADMAP.md).

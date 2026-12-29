@@ -76,10 +76,23 @@ void main() {
         unknown.mobileBlockReason,
         AccountAccessBlockReason.unknownOrIncomplete,
       );
+
+      final anonMotorist = AuthAccountContext.fromMap({
+        'user_id': 'u-anon-mot',
+        'role': 'motorist',
+        'is_active': true,
+        'session_valid': true,
+        'is_anonymous': true,
+      });
+      expect(anonMotorist.canAccessMobileExperience, isFalse);
+      expect(
+        anonMotorist.mobileBlockReason,
+        AccountAccessBlockReason.anonymousSessionDisabled,
+      );
     });
   });
 
-  group('Phase 3 — Strict Role Isolation, Guest SOS & Status Route Guards', () {
+  group('Phase 3 — Strict Role Isolation & Status Route Guards (Guest Disabled)', () {
     const activeMotorist = AuthAccountContext(
       userId: 'mot-1',
       role: RoadixAccountRole.motorist,
@@ -187,8 +200,12 @@ void main() {
       }
     });
 
-    test('Anonymous Guest Motorist retains full SOS & dispatch access but is blocked from Profile, Activity, and Mechanic', () {
-      for (final path in AppRoutes.guestAllowedMotoristPaths) {
+    test('Anonymous sessions fail closed to /account-status on ALL mobile routes', () {
+      for (final path in [
+        ...AppRoutes.motoristPaths,
+        AppRoutes.mechanic,
+        AppRoutes.login,
+      ]) {
         expect(
           computeAuthRedirect(
             currentPath: path,
@@ -196,25 +213,19 @@ void main() {
             userRole: 'motorist',
             accountContext: guestMotorist,
           ),
-          isNull,
-          reason: 'Guest SOS motorist must access $path',
+          equals(AppRoutes.accountStatus),
+          reason: 'Anonymous session must be blocked from $path',
         );
       }
-      for (final blocked in [
-        ...AppRoutes.registeredMotoristOnlyPaths,
-        AppRoutes.mechanic,
-      ]) {
-        expect(
-          computeAuthRedirect(
-            currentPath: blocked,
-            isSignedIn: true,
-            userRole: 'motorist',
-            accountContext: guestMotorist,
-          ),
-          equals(AppRoutes.home),
-          reason: 'Guest motorist must be blocked from $blocked',
-        );
-      }
+      expect(
+        computeAuthRedirect(
+          currentPath: AppRoutes.accountStatus,
+          isSignedIn: true,
+          userRole: 'motorist',
+          accountContext: guestMotorist,
+        ),
+        isNull,
+      );
     });
 
     test('Suspended, revoked, admin, and unknown accounts fail closed to /account-status', () {
@@ -344,16 +355,34 @@ void main() {
       );
       expect(find.text('Session Expired or Revoked'), findsOneWidget);
       expect(find.text('SIGN IN AGAIN'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: const AccountStatusScreen(
+            accountContext: AuthAccountContext(
+              userId: 'u-anon',
+              role: RoadixAccountRole.motorist,
+              isActive: true,
+              isAnonymous: true,
+              sessionValid: false,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Guest Access Disabled'), findsOneWidget);
+      expect(find.byKey(const Key('account_status_retry_btn')), findsNothing);
     });
 
-    testWidgets('LoginScreen offers Motorist/Mechanic role choice, hides Google on Mechanic signup, omits Admin, preserves Guest SOS', (tester) async {
+    testWidgets('LoginScreen offers Motorist/Mechanic role choice, hides Google on Mechanic signup, omits Admin and Guest login', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: LoginScreen()),
       );
       await tester.pump();
 
-      // Guest SOS access preserved on sign-in screen
-      expect(find.byKey(const Key('guest_access_btn')), findsOneWidget);
+      // Guest login removed; registered auth flows preserved
+      expect(find.byKey(const Key('guest_access_btn')), findsNothing);
+      expect(find.text('Continue as Guest'), findsNothing);
       expect(find.byKey(const Key('google_signin_btn')), findsOneWidget);
 
       // Switch to Sign Up mode

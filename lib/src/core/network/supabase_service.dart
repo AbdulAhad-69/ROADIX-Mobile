@@ -50,7 +50,7 @@ class SupabaseService {
   }
 
   // ==========================================
-  // 1. AUTHENTICATION (EMAIL, GOOGLE OAUTH, GUEST ANON)
+  // 1. AUTHENTICATION (EMAIL & GOOGLE OAUTH)
   // ==========================================
 
   Future<AuthResponse> signInWithEmail({
@@ -79,11 +79,6 @@ class SupabaseService {
         'role': safeRole,
       },
     );
-  }
-
-  /// Creates a real ephemeral Supabase Anonymous Auth session (`auth.uid()`).
-  Future<AuthResponse> signInAnonymously() async {
-    return await _auth.signInAnonymously();
   }
 
   /// Launches Google OAuth via Supabase Auth PKCE browser redirect flow.
@@ -117,23 +112,7 @@ class SupabaseService {
     _signOutCallbacks.remove(callback);
   }
 
-  String? _guestCallbackPhone;
-
-  /// Optional callback phone captured during an anonymous Guest SOS flow.
-  /// Stored strictly in memory and sent to `service_requests.callback_phone`
-  /// so anonymous guests never occupy `public.profiles.phone`.
-  String? get guestCallbackPhone => _guestCallbackPhone;
-
-  void setGuestCallbackPhone(String? phone) {
-    final trimmed = phone?.trim() ?? '';
-    _guestCallbackPhone = trimmed.isNotEmpty ? PhoneUtils.normalize(trimmed) : null;
-  }
-
-  void clearGuestCallbackPhone() {
-    _guestCallbackPhone = null;
-  }
-
-  /// Builds profile write fields, ensuring anonymous guest sessions never write
+  /// Builds profile write fields, ensuring anonymous sessions never write
   /// `phone` or `avatar_url` to `public.profiles`.
   static Map<String, dynamic> buildProfileWriteFields({
     required String fullName,
@@ -202,7 +181,6 @@ class SupabaseService {
   }
 
   Future<void> signOut() async {
-    clearGuestCallbackPhone();
     for (final callback in List<VoidCallback>.of(_signOutCallbacks)) {
       try {
         callback();
@@ -695,9 +673,8 @@ class SupabaseService {
   }) async {
     _requireUserId('create a service request');
     final explicitPhone = callbackPhone?.trim() ?? '';
-    final effectiveCallbackPhone = explicitPhone.isNotEmpty
-        ? explicitPhone
-        : (isAnonymous ? _guestCallbackPhone : null);
+    final effectiveCallbackPhone =
+        explicitPhone.isNotEmpty ? explicitPhone : null;
     final params = buildCreateServiceRequestParams(
       breakdownLat: breakdownLat,
       breakdownLng: breakdownLng,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/errors/error_formatter.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/services/invoice_pdf_service.dart';
 import '../../../../core/utils/geometry_utils.dart';
@@ -19,6 +20,7 @@ class ActivityScreen extends StatefulWidget {
 class _ActivityScreenState extends State<ActivityScreen> {
   final SupabaseService _db = SupabaseService();
   bool _isLoading = true;
+  String? _loadError;
   Map<String, dynamic>? _activeRescue;
   List<Map<String, dynamic>> _pastRescues = [];
 
@@ -29,10 +31,18 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }
 
   Future<void> _loadActivityData() async {
-    setState(() => _isLoading = true);
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
-      final active = await _db.getActiveServiceRequest();
-      final history = await _db.getServiceRequestHistory();
+      final results = await Future.wait<dynamic>([
+        _db.getActiveServiceRequest(),
+        _db.getServiceRequestHistory(),
+      ]);
+      final active = results[0] as Map<String, dynamic>?;
+      final history = results[1] as List<Map<String, dynamic>>;
 
       if (mounted) {
         setState(() {
@@ -41,9 +51,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
           _isLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _loadError = ErrorFormatter.format(e);
+          _isLoading = false;
+        });
       }
     }
   }
@@ -456,6 +469,55 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   ],
                 ),
                 const SizedBox(height: 18),
+
+                if (_loadError != null) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.crimsonLight,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.crimsonBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline,
+                              color: AppColors.caliperCrimson,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Could not refresh rescue activity',
+                                style: TextStyle(
+                                  color: AppColors.chassisText,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loadActivityData,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          _loadError!,
+                          style: const TextStyle(
+                            color: AppColors.slateMuted,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
 
                 // Active Dispatch Telemetry Card
                 if (hasActiveRescue) ...[

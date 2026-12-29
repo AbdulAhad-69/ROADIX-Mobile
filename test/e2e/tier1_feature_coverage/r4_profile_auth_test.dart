@@ -270,7 +270,7 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T1.15.5: Guest Access quick action on LoginScreen opens Emergency Guest Dispatch modal',
+    testWidgets('T1.15.5: Guest Access quick action is removed from LoginScreen',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -281,14 +281,10 @@ void main() {
       );
       await tester.pump();
 
-      final guestBtn = E2EFinders.guestAccessButton;
-      expect(guestBtn, findsOneWidget);
-
-      await tester.tap(guestBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
+      expect(E2EFinders.guestAccessButton, findsNothing);
+      expect(find.text('Continue as Guest'), findsNothing);
+      expect(find.text('Emergency Guest Dispatch'), findsNothing);
+      expect(E2EFinders.googleSignInButton, findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

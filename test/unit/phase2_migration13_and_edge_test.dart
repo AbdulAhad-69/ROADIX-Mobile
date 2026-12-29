@@ -100,12 +100,12 @@ void main() {
       );
     });
 
-    test('cloudinary-sign blocks public KYC uploads, validates active context, and namespaces by user id', () {
+    test('cloudinary-sign blocks public KYC uploads, rejects anonymous sessions, validates active context, and namespaces by user id', () {
       expect(cloudinarySignTs, contains('userClient.rpc("get_my_account_context")'));
       expect(cloudinarySignTs, contains('ctx.is_active !== true || ctx.session_valid !== true'));
+      expect(cloudinarySignTs, contains('if (ctx.is_anonymous === true)'));
       expect(cloudinarySignTs, contains('Verification documents must be uploaded to private Supabase Storage.'));
       expect(cloudinarySignTs, contains(r'const folder = `${rawFolder}/${user.id}`;'));
-      expect(cloudinarySignTs, contains('ctx.is_anonymous === true && rawFolder !== "roadix/faults"'));
     });
 
     test('sslcommerz-init enforces canonical motorist context, duplicate settlement block, 15s timeout, and failure cleanup', () {
@@ -154,6 +154,20 @@ void main() {
       expect(aamarPayIpnTs, contains('/api/v1/trxcheck/request.php'));
       expect(aamarPayIpnTs, contains('verifyHmacSha256Hex'));
       expect(aamarPayIpnTs, contains('aamarpay_ipn_trxcheck'));
+      expect(aamarPayInitTs, contains('if (ctx.is_anonymous === true)'));
+      expect(aamarPayVerifyTs, contains('if (ctx.is_anonymous === true)'));
+      expect(sslcommerzInitTs, contains('if (ctx.is_anonymous === true)'));
+    });
+
+    test('Migration 15 disables anonymous sessions non-destructively in is_active_session()', () {
+      final migration15Sql = File(
+        'supabase/migrations/20261229000015_disable_guest_anonymous_access.sql',
+      ).readAsStringSync();
+      expect(migration15Sql, contains('IF public.is_anonymous_user() THEN'));
+      expect(migration15Sql, contains('RETURN FALSE;'));
+      expect(migration15Sql, contains('AND NOT public.is_anonymous_user()'));
+      expect(migration15Sql, isNot(contains('DROP COLUMN')));
+      expect(migration15Sql, isNot(contains('DROP TABLE')));
     });
   });
 }

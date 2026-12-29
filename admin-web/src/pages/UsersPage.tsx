@@ -199,6 +199,19 @@ export function UsersPage() {
           <button type="submit" className="secondary-button compact-button">
             Search
           </button>
+          {(searchInput || appliedSearch) && (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => {
+                setSearchInput('');
+                setAppliedSearch('');
+                setPage(0);
+              }}
+            >
+              Clear
+            </button>
+          )}
         </form>
 
         <div className="filter-bar inline-filter-bar">
@@ -248,8 +261,16 @@ export function UsersPage() {
       </div>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadUsers()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
       {actionNotice && (
@@ -280,7 +301,39 @@ export function UsersPage() {
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-cell">
-                      No users match the current search or filters.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load accounts.'
+                          : 'No users match the current search or filters.'}
+                      </div>
+                      <div className="empty-cell-actions">
+                        {errorMsg ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => void loadUsers()}
+                            disabled={loading}
+                          >
+                            Retry
+                          </button>
+                        ) : roleFilter !== '' ||
+                          activeFilter !== 'all' ||
+                          appliedSearch !== '' ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setRoleFilter('');
+                              setActiveFilter('all');
+                              setSearchInput('');
+                              setAppliedSearch('');
+                              setPage(0);
+                            }}
+                          >
+                            Reset Filters
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (

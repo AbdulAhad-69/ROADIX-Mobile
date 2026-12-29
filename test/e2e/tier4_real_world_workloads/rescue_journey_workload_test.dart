@@ -528,7 +528,7 @@ void main() {
     // Features exercised: R3.1, R3.5, R4.3
     // -----------------------------------------------------------------------
     testWidgets(
-        'Scenario 6: Guest Access modal on LoginScreen opens cleanly for anonymous emergency dispatch (R3.5, R4.3)',
+        'Scenario 6: LoginScreen enforces registered auth by omitting Guest Access (R3.5, R4.3)',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -539,17 +539,11 @@ void main() {
       );
       await tester.pump();
 
-      final guestBtn = E2EFinders.guestAccessButton;
-      expect(guestBtn, findsOneWidget);
-      await tester.tap(guestBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
-
-      final phoneInput = find.byType(TextField).last;
-      await tester.enterText(phoneInput, '01711998877');
-      await tester.pump();
+      expect(E2EFinders.guestAccessButton, findsNothing);
+      expect(find.text('Continue as Guest'), findsNothing);
+      expect(find.text('Emergency Guest Dispatch'), findsNothing);
+      expect(find.text('Sign In with Email'), findsOneWidget);
+      expect(E2EFinders.googleSignInButton, findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

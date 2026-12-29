@@ -91,8 +91,16 @@ export function LiveRadarPage() {
       </header>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadRadar()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -147,7 +155,9 @@ export function LiveRadarPage() {
                 ) : activeDispatches.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-cell">
-                      No active roadside emergencies right now.
+                      {errorMsg
+                        ? 'Unable to load active emergencies.'
+                        : 'No active roadside emergencies right now.'}
                     </td>
                   </tr>
                 ) : (
@@ -241,7 +251,22 @@ export function LiveRadarPage() {
                 ) : filteredMechanics.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-cell">
-                      No verified workshops match this duty filter.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load verified workshops.'
+                          : 'No verified workshops match this duty filter.'}
+                      </div>
+                      {!errorMsg && dutyFilter !== 'all' && (
+                        <div className="empty-cell-actions">
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => setDutyFilter('all')}
+                          >
+                            Show All Workshops
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (

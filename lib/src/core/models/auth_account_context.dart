@@ -46,7 +46,7 @@ enum AccountAccessBlockReason {
   suspended,
   sessionRevoked,
   adminWebOnly,
-  anonymousMechanicForbidden,
+  anonymousSessionDisabled,
   unknownOrIncomplete,
 }
 
@@ -92,31 +92,27 @@ class AuthAccountContext {
   bool get isUnknownOrIncomplete =>
       userId.isEmpty || role == RoadixAccountRole.unknown;
 
-  bool get isGuestMotorist =>
-      isMotorist && isAnonymous && isActive && sessionValid;
   bool get isRegisteredMotorist =>
       isMotorist && !isAnonymous && isActive && sessionValid;
   bool get isActiveMechanic =>
       isMechanic && !isAnonymous && isActive && sessionValid;
 
   /// True only when the account is permitted to enter one of the two mobile
-  /// shells (Motorist or Mechanic). Admins, suspended/revoked sessions,
-  /// anonymous mechanics, and unknown roles always evaluate to `false`.
+  /// shells (Motorist or Mechanic). Admins, anonymous guest sessions,
+  /// suspended/revoked sessions, and unknown roles always evaluate to `false`.
   bool get canAccessMobileExperience =>
-      isGuestMotorist || isRegisteredMotorist || isActiveMechanic;
+      isRegisteredMotorist || isActiveMechanic;
 
   /// Explains why mobile access is blocked, or [AccountAccessBlockReason.none]
   /// when access to Motorist or Mechanic shell is permitted.
   AccountAccessBlockReason get mobileBlockReason {
     if (isAdmin) return AccountAccessBlockReason.adminWebOnly;
+    if (isAnonymous) return AccountAccessBlockReason.anonymousSessionDisabled;
     if (isUnknownOrIncomplete) {
       return AccountAccessBlockReason.unknownOrIncomplete;
     }
     if (!isActive) return AccountAccessBlockReason.suspended;
     if (!sessionValid) return AccountAccessBlockReason.sessionRevoked;
-    if (isMechanic && isAnonymous) {
-      return AccountAccessBlockReason.anonymousMechanicForbidden;
-    }
     return AccountAccessBlockReason.none;
   }
 

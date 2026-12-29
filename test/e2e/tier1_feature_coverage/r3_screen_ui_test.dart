@@ -720,7 +720,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(E2EFinders.guestAccessButton, findsOneWidget);
+      expect(E2EFinders.guestAccessButton, findsNothing);
       expect(E2EFinders.googleSignInButton, findsOneWidget);
       expect(find.text('Sign In with Email'), findsOneWidget);
       expect(find.text('Preview:'), findsNothing);

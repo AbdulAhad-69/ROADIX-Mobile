@@ -25,8 +25,9 @@ abstract class AppRoutes {
     paymentCallback,
   };
 
-  /// Emergency SOS & rescue workflow routes accessible to anonymous guest motorists.
-  static const Set<String> guestAllowedMotoristPaths = {
+  /// Complete Motorist route group (registered motorists only; never reachable
+  /// by anonymous sessions, Mechanics, or Admins).
+  static const Set<String> motoristPaths = {
     home,
     sos,
     locationPermission,
@@ -34,22 +35,12 @@ abstract class AppRoutes {
     vehicleSelect,
     faultDetails,
     dispatch,
-  };
-
-  /// Account-bound Motorist routes restricted to registered (non-anonymous) motorists.
-  static const Set<String> registeredMotoristOnlyPaths = {
     activity,
     profile,
     profileSetup,
   };
 
-  /// Complete Motorist route group (never reachable by Mechanics or Admins).
-  static const Set<String> motoristPaths = {
-    ...guestAllowedMotoristPaths,
-    ...registeredMotoristOnlyPaths,
-  };
-
-  /// Complete Mechanic route group (never reachable by Motorists, Guests, or Admins).
+  /// Complete Mechanic route group (never reachable by Motorists or Admins).
   static const Set<String> mechanicPaths = {
     mechanic,
   };
@@ -58,7 +49,4 @@ abstract class AppRoutes {
       mechanicPaths.contains(path) || path.startsWith('$mechanic/');
 
   static bool isMotoristRoute(String path) => motoristPaths.contains(path);
-
-  static bool isRegisteredMotoristOnlyRoute(String path) =>
-      registeredMotoristOnlyPaths.contains(path);
 }

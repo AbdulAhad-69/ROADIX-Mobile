@@ -48,6 +48,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
   Timer? _refreshTimer;
   Timer? _telemetryTimer;
   bool _isPushingLocation = false;
+  bool _isPollingOffers = false;
   double? _lastKnownMechanicLat;
   double? _lastKnownMechanicLng;
   String? _locationError;
@@ -98,8 +99,12 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
 
       _profileId = _db.currentProfileId;
       final profile = await _db.ensureMechanicProfile();
-      final verification = await _db.getMechanicVerification();
-      final history = await _db.getMechanicServiceHistory();
+      final results = await Future.wait<dynamic>([
+        _db.getMechanicVerification(),
+        _db.getMechanicServiceHistory(),
+      ]);
+      final verification = results[0] as Map<String, dynamic>?;
+      final history = results[1] as List<Map<String, dynamic>>;
       if (mounted) {
         setState(() {
           _mechanicProfile = profile;
@@ -123,6 +128,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
       await _pollForOffersAndRescues();
       _setupRealtime();
 
+      _refreshTimer?.cancel();
       _refreshTimer = Timer.periodic(const Duration(seconds: 4), (_) {
         if (mounted) _pollForOffersAndRescues();
       });
@@ -174,20 +180,25 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
   }
 
   Future<void> _pollForOffersAndRescues() async {
+    if (_isPollingOffers || !mounted) return;
+    _isPollingOffers = true;
     try {
-      // 1. Check for incoming offers
-      final offers = await _db.getIncomingOffers();
-      if (offers.isNotEmpty && _activeRescue == null) {
+      // Fetch incoming offers and active assigned rescue concurrently.
+      final results = await Future.wait<dynamic>([
+        _db.getIncomingOffers(),
+        _db.getActiveMechanicRescue(_profileId),
+      ]);
+      if (!mounted) return;
+      final offers = results[0] as List<Map<String, dynamic>>;
+      final activeReq = results[1] as Map<String, dynamic>?;
+
+      if (offers.isNotEmpty && activeReq == null) {
         _setIncomingOffer(offers.first);
       } else if (offers.isEmpty && _activeOffer != null) {
-        if (mounted) {
-          setState(() => _activeOffer = null);
-          _offerTimer?.cancel();
-        }
+        setState(() => _activeOffer = null);
+        _offerTimer?.cancel();
       }
 
-      // 2. Check for active assigned rescue
-      final activeReq = await _db.getActiveMechanicRescue(_profileId);
       final wasActive = _activeRescue != null;
       final history = (wasActive && activeReq == null)
           ? await _db.getMechanicServiceHistory()
@@ -201,11 +212,14 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
           }
         });
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _isPollingOffers = false;
+    }
   }
 
   void _setIncomingOffer(Map<String, dynamic> offer) {
-    if (_activeOffer?['id'] == offer['id']) return;
+    if (!mounted || _activeOffer?['id'] == offer['id']) return;
 
     final expiresAtStr = offer['expires_at'] as String?;
     int remaining = 45;
@@ -1152,6 +1166,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen> {
     final plate = vehicle['plate'] ?? 'TBD';
     final motorist = rescue['motorist'] as Map<String, dynamic>?;
     final motoristName = motorist?['full_name'] as String? ?? 'Motorist';
+    // Keeps callback_phone fallback only for historical pre-cutoff rescue rows.
     final motoristPhone = SupabaseService.resolveRescueContactPhone(
       profilePhone: motorist?['phone'] as String?,
       callbackPhone: rescue['callback_phone'] as String?,

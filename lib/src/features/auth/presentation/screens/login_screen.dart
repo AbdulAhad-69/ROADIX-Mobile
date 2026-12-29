@@ -4,9 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/errors/error_formatter.dart';
 import '../../../../core/network/supabase_service.dart';
-import '../../../../core/utils/phone_utils.dart';
 import '../../../../shared/widgets/brand_logo.dart';
-import '../../../../shared/widgets/roadix_pressable.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/route_guards.dart';
 import '../../../../app/theme/app_colors.dart';
@@ -67,13 +65,22 @@ class _LoginScreenState extends State<LoginScreen> {
     if (user == null) return;
 
     var ctx = await db.getAccountContext();
+    if (user.isAnonymous) {
+      if (!mounted || _hasNavigated) return;
+      _hasNavigated = true;
+      navigateRoot(
+        context,
+        route: AppRoutes.accountStatus,
+        fallbackWidget: AccountStatusScreen(accountContext: ctx),
+      );
+      return;
+    }
+
     // Only bootstrap a missing profile row on initial sign-up / OAuth when no
     // profile exists yet; never override an active, suspended, or admin record.
     if (ctx == null || (ctx.isUnknownOrIncomplete && !ctx.isAdmin)) {
       final assignedRole =
-          (_isSignUp && _selectedRole == 'mechanic' && !user.isAnonymous)
-              ? 'mechanic'
-              : 'motorist';
+          (_isSignUp && _selectedRole == 'mechanic') ? 'mechanic' : 'motorist';
       final meta = user.userMetadata;
       final fullName = meta?['full_name'] as String? ??
           meta?['name'] as String? ??
@@ -83,12 +90,10 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         await db.createOrUpdateProfile(
           fullName: fullName,
-          phone: user.isAnonymous ? null : user.phone,
+          phone: user.phone,
           role: assignedRole,
-          avatarUrl: user.isAnonymous
-              ? null
-              : (meta?['avatar_url']?.toString() ??
-                  meta?['picture']?.toString()),
+          avatarUrl: meta?['avatar_url']?.toString() ??
+              meta?['picture']?.toString(),
         );
       } catch (_) {}
       ctx = await db.getAccountContext();
@@ -119,164 +124,6 @@ class _LoginScreenState extends State<LoginScreen> {
         fallbackWidget: const EmergencyHomeScreen(),
       );
     }
-  }
-
-  Future<void> _signInAsAnonymousGuest({String? phone}) async {
-    if (_isLoading || _hasNavigated) return;
-    setState(() {
-      _activeAction = 'guest';
-      _errorMessage = null;
-    });
-    try {
-      HapticFeedback.mediumImpact();
-      final db = SupabaseService();
-      await db.signInAnonymously();
-      db.setGuestCallbackPhone(phone);
-      await db.createOrUpdateProfile(fullName: 'Guest Motorist');
-      if (mounted) await _proceedBasedOnRole();
-    } catch (e) {
-      if (mounted) _showError(ErrorFormatter.format(e));
-    } finally {
-      if (mounted) setState(() => _activeAction = null);
-    }
-  }
-
-  void _openGuestEmergencySheet() {
-    if (_isLoading || _hasNavigated) return;
-    HapticFeedback.mediumImpact();
-    final guestPhoneController = TextEditingController();
-    String? localError;
-    bool isSubmitting = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
-            ),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-              decoration: const BoxDecoration(
-                color: AppColors.cardWhite,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.slateBorder,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Emergency Guest Dispatch',
-                        style: TextStyle(
-                          color: AppColors.chassisText,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close, color: AppColors.slateMuted),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Enter an optional callback phone so the assigned mechanic can contact you on arrival.',
-                    style: TextStyle(
-                      color: AppColors.slateMuted,
-                      fontSize: 12.5,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: guestPhoneController,
-                    keyboardType: TextInputType.phone,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Callback Mobile Number (Optional)',
-                      hintText: '017XXXXXXXX',
-                      prefixText: '+880 ',
-                      prefixIcon: Icon(
-                        Icons.phone_in_talk_outlined,
-                        color: AppColors.slateMuted,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  if (localError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      localError!,
-                      style: const TextStyle(
-                        color: AppColors.crimsonHover,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: isSubmitting
-                          ? null
-                          : () async {
-                              final rawPhone = guestPhoneController.text.trim();
-                              String? normalized;
-                              if (rawPhone.isNotEmpty) {
-                                normalized = PhoneUtils.normalize(rawPhone);
-                                if (!PhoneUtils.isValidBangladeshPhone(normalized)) {
-                                  setSheetState(() {
-                                    localError =
-                                        'Enter a valid 11-digit Bangladesh number (01XXXXXXXXX).';
-                                  });
-                                  return;
-                                }
-                              }
-                              setSheetState(() {
-                                isSubmitting = true;
-                                localError = null;
-                              });
-                              Navigator.pop(ctx);
-                              await _signInAsAnonymousGuest(phone: normalized);
-                            },
-                      child: const Text('CONTINUE AS GUEST'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        guestPhoneController.dispose();
-      });
-    });
   }
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -446,80 +293,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Quick Emergency Guest Access (Supabase Anonymous Auth)
-                  RoadixPressable(
-                    key: const Key('guest_access_btn'),
-                    onTap: _isLoading ? null : _openGuestEmergencySheet,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.crimsonLight,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.crimsonBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: AppColors.caliperCrimson,
-                              shape: BoxShape.circle,
-                            ),
-                            child: _activeAction == 'guest'
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.flash_on,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Continue as Guest',
-                                  style: TextStyle(
-                                    color: AppColors.chassisText,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Immediate anonymous emergency dispatch session',
-                                  style: TextStyle(
-                                    color: AppColors.crimsonHover,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right,
-                            color: AppColors.crimsonHover,
-                            size: 20,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
 
                   // Email & Password Card
                   Container(

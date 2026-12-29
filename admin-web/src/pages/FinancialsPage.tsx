@@ -7,6 +7,7 @@ import {
   shortUuid,
   StatusBadge,
 } from '../components/AdminUi';
+import { downloadCsv } from '../utils/csv';
 import type {
   AdminTransactionRow,
   TransactionStatusFilter,
@@ -60,6 +61,42 @@ export function FinancialsPage() {
     (r) => r.status === 'failed' || r.status === 'refunded',
   ).length;
 
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const statusSlug = statusFilter || 'all';
+    downloadCsv(
+      `roadix-transactions-${statusSlug}-page-${page + 1}.csv`,
+      [
+        'id',
+        'request_id',
+        'request_code',
+        'quotation_id',
+        'amount_bdt',
+        'payment_method',
+        'status',
+        'gateway_transaction_id',
+        'motorist_id',
+        'mechanic_id',
+        'workshop_name',
+        'created_at',
+      ],
+      rows.map((tx) => [
+        tx.id,
+        tx.request_id,
+        tx.request_code ?? '',
+        tx.quotation_id ?? '',
+        tx.amount,
+        tx.payment_method,
+        tx.status,
+        tx.gateway_transaction_id ?? '',
+        tx.motorist_id ?? '',
+        tx.mechanic_id ?? '',
+        tx.workshop_name ?? '',
+        tx.created_at,
+      ]),
+    );
+  }
+
   return (
     <section className="admin-module-section">
       <header className="admin-module-header">
@@ -70,14 +107,25 @@ export function FinancialsPage() {
             (aamarPay and SSLCommerz online settlements and verified cash collections).
           </p>
         </div>
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          onClick={() => void loadTransactions()}
-          disabled={loading}
-        >
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={handleExportCsv}
+            disabled={loading || rows.length === 0}
+            title="Export current page rows to CSV (formula-injection safe)"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadTransactions()}
+            disabled={loading}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </header>
 
       <div className="metrics-grid compact-metrics">
@@ -126,8 +174,16 @@ export function FinancialsPage() {
       </div>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadTransactions()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -154,7 +210,34 @@ export function FinancialsPage() {
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="empty-cell">
-                      No transactions match this filter.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load settlement ledger.'
+                          : 'No transactions match this filter.'}
+                      </div>
+                      <div className="empty-cell-actions">
+                        {errorMsg ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => void loadTransactions()}
+                            disabled={loading}
+                          >
+                            Retry
+                          </button>
+                        ) : statusFilter !== '' ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setStatusFilter('');
+                              setPage(0);
+                            }}
+                          >
+                            Show All Transactions
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (

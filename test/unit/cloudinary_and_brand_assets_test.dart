@@ -139,7 +139,8 @@ void main() {
       final exampleFile = File('.env.example');
       expect(exampleFile.existsSync(), isTrue);
       final exampleContent = exampleFile.readAsStringSync();
-      expect(exampleContent, contains('CLOUDINARY_CLOUD_NAME=kefzjqi3'));
+      expect(exampleContent, contains('CLOUDINARY_CLOUD_NAME='));
+      expect(exampleContent, isNot(contains('kefzjqi3')));
       expect(exampleContent, contains('CLOUDINARY_API_KEY'));
       expect(exampleContent, contains('CLOUDINARY_API_SECRET'));
     });

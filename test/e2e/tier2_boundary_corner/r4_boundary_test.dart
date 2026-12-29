@@ -311,7 +311,7 @@ void main() {
       await E2ETestHarness.cleanUp(tester);
     });
 
-    testWidgets('T2.15.6: Emergency Guest Dispatch modal allows optional callback phone entry and closes cleanly',
+    testWidgets('T2.15.6: LoginScreen omits Guest Access and keeps registered Email and Google auth visible',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -322,20 +322,11 @@ void main() {
       );
       await tester.pump();
 
-      final guestBtn = E2EFinders.guestAccessButton;
-      expect(guestBtn, findsOneWidget);
-
-      await tester.tap(guestBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(find.text('Emergency Guest Dispatch'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'CONTINUE AS GUEST'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+      expect(E2EFinders.guestAccessButton, findsNothing);
       expect(find.text('Emergency Guest Dispatch'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, 'CONTINUE AS GUEST'), findsNothing);
+      expect(find.text('Sign In with Email'), findsOneWidget);
+      expect(E2EFinders.googleSignInButton, findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

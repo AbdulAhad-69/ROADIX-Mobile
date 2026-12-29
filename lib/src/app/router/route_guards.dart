@@ -4,8 +4,9 @@ import '../../core/models/auth_account_context.dart';
 import 'app_routes.dart';
 
 /// Pure, testable route guard calculator enforcing authentication, account
-/// status, guest SOS boundaries, and strict Motorist vs Mechanic isolation.
+/// status, and strict Motorist vs Mechanic isolation.
 ///
+/// Anonymous sessions fail closed to `/account-status`.
 /// Client-side guards provide immediate UX isolation; backend RLS, RPCs,
 /// Storage policies, and Edge Functions remain the authoritative boundary.
 String? computeAuthRedirect({
@@ -22,7 +23,7 @@ String? computeAuthRedirect({
 
   // Canonical server-validated AccountContext path (Phase 2/3).
   if (accountContext != null) {
-    // Fail closed for suspended, revoked, admin, anonymous-mechanic, or unknown accounts.
+    // Fail closed for suspended, revoked, admin, anonymous, or unknown accounts.
     if (!accountContext.canAccessMobileExperience) {
       if (currentPath == AppRoutes.accountStatus ||
           currentPath == AppRoutes.splash) {
@@ -36,18 +37,6 @@ String? computeAuthRedirect({
       if (currentPath == AppRoutes.splash) return null;
       if (AppRoutes.isMechanicRoute(currentPath)) return null;
       return AppRoutes.mechanic;
-    }
-
-    // Anonymous Guest Motorist: allowed emergency SOS & rescue dispatch routes only.
-    if (accountContext.isGuestMotorist) {
-      if (currentPath == AppRoutes.splash) return null;
-      if (currentPath == AppRoutes.login ||
-          currentPath == AppRoutes.accountStatus ||
-          AppRoutes.isMechanicRoute(currentPath) ||
-          AppRoutes.isRegisteredMotoristOnlyRoute(currentPath)) {
-        return AppRoutes.home;
-      }
-      return null;
     }
 
     // Registered Active Motorist: strictly confined to Motorist shell.

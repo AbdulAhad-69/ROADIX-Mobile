@@ -70,8 +70,16 @@ export function OverviewPage() {
       </header>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadMetrics(windowDays)}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
 

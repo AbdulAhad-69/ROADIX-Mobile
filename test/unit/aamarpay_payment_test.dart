@@ -200,16 +200,17 @@ void main() {
 
       expect(find.text('aamarPay'), findsOneWidget);
       expect(find.text('Cash Settlement'), findsOneWidget);
-      expect(find.text('PAY ৳ 700 VIA SSLCOMMERZ'), findsOneWidget);
-
-      await tester.tap(find.text('aamarPay'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('Legacy fallback (SSLCommerz):'), findsOneWidget);
       expect(find.text('PAY ৳ 700 VIA AAMARPAY'), findsOneWidget);
       expect(find.textContaining('Complete your full name, valid email address, valid phone number'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Full Name'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Email Address'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Phone Number'), findsOneWidget);
+
+      await tester.tap(find.text('bKash'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PAY ৳ 700 VIA SSLCOMMERZ'), findsOneWidget);
     });
   });
 }

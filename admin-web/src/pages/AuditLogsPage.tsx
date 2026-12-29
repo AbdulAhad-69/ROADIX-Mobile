@@ -6,6 +6,7 @@ import {
   shortUuid,
   StatusBadge,
 } from '../components/AdminUi';
+import { downloadCsv } from '../utils/csv';
 import type { AuditLogRow } from '../types/admin';
 
 const PAGE_SIZE = 30;
@@ -71,6 +72,34 @@ export function AuditLogsPage() {
 
   const selected = rows.find((l) => l.id === selectedId) ?? null;
 
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const actionSlug = actionFilter ? actionFilter.toLowerCase() : 'all';
+    downloadCsv(
+      `roadix-audit-logs-${actionSlug}-page-${page + 1}.csv`,
+      [
+        'id',
+        'created_at',
+        'action',
+        'target_entity',
+        'target_id',
+        'admin_id',
+        'admin_name',
+        'payload_json',
+      ],
+      rows.map((log) => [
+        log.id,
+        log.created_at,
+        log.action,
+        log.target_entity,
+        log.target_id ?? '',
+        log.admin_id,
+        log.admin_name ?? '',
+        JSON.stringify(log.payload ?? {}),
+      ]),
+    );
+  }
+
   return (
     <section className="admin-module-section">
       <header className="admin-module-header">
@@ -81,14 +110,25 @@ export function AuditLogsPage() {
             every privileged mutation and private KYC document access.
           </p>
         </div>
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          onClick={() => void loadLogs()}
-          disabled={loading}
-        >
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={handleExportCsv}
+            disabled={loading || rows.length === 0}
+            title="Export current page rows to CSV (formula-injection safe)"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadLogs()}
+            disabled={loading}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </header>
 
       <div className="toolbar-row">
@@ -130,8 +170,16 @@ export function AuditLogsPage() {
       </div>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadLogs()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -157,7 +205,35 @@ export function AuditLogsPage() {
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-cell">
-                      No audit records match these filters.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load audit trail.'
+                          : 'No audit records match these filters.'}
+                      </div>
+                      <div className="empty-cell-actions">
+                        {errorMsg ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => void loadLogs()}
+                            disabled={loading}
+                          >
+                            Retry
+                          </button>
+                        ) : actionFilter !== '' || entityFilter !== '' ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setActionFilter('');
+                              setEntityFilter('');
+                              setPage(0);
+                            }}
+                          >
+                            Clear Filters
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (

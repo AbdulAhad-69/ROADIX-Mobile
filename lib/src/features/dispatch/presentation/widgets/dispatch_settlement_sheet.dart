@@ -7,7 +7,9 @@ import '../../../../core/services/sslcommerz_service.dart';
 import '../../../../shared/widgets/brand_logo.dart';
 import '../screens/sslcommerz_checkout_screen.dart';
 
-/// Itemized digital invoice and payment settlement sheet (aamarPay, SSLCommerz, Cash).
+/// Itemized digital invoice and payment settlement sheet.
+/// aamarPay is the primary online gateway; SSLCommerz options remain available
+/// as a legacy fallback until live aamarPay sandbox E2E passes.
 class DispatchSettlementSheet extends StatefulWidget {
   final String requestId;
   final String requestCode;
@@ -55,7 +57,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
-  String _selectedMethod = 'SSLCommerz-bKash';
+  String _selectedMethod = _aamarPayMethod;
   bool _isProcessing = false;
 
   @override
@@ -185,74 +187,29 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
+            children: const [
               'aamarPay-Online',
+              'Cash Settlement',
+            ].map(_buildMethodChip).toList(),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Legacy fallback (SSLCommerz):',
+            style: TextStyle(
+              color: AppColors.slateMuted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: const [
               'SSLCommerz-bKash',
               'SSLCommerz-Nagad',
               'SSLCommerz-Card',
-              'Cash Settlement',
-            ].map((method) {
-              final isSelected = _selectedMethod == method;
-              final displayLabel = method == _aamarPayMethod
-                  ? 'aamarPay'
-                  : method.replaceAll('SSLCommerz-', '');
-              final Widget iconWidget;
-              if (method == _aamarPayMethod) {
-                iconWidget = const Icon(
-                  Icons.verified_user_outlined,
-                  size: 18,
-                  color: Color(0xFF0F766E),
-                );
-              } else if (method.contains('bKash')) {
-                iconWidget = const BrandLogo(brand: 'bkash', size: 18);
-              } else if (method.contains('Nagad')) {
-                iconWidget = const BrandLogo(brand: 'nagad', size: 18);
-              } else if (method.contains('Card')) {
-                iconWidget = const Icon(
-                  Icons.credit_card,
-                  size: 18,
-                  color: Color(0xFF1E40AF),
-                );
-              } else {
-                iconWidget = const Icon(
-                  Icons.payments_outlined,
-                  size: 18,
-                  color: AppColors.emeraldDark,
-                );
-              }
-
-              final isBkash = method.contains('bKash');
-              final isAamarPay = method == _aamarPayMethod;
-              return ChoiceChip(
-                avatar: iconWidget,
-                label: Text(
-                  displayLabel,
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : AppColors.chassisText,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11.5,
-                  ),
-                ),
-                selected: isSelected,
-                selectedColor: isAamarPay
-                    ? const Color(0xFF0F766E)
-                    : (isBkash ? AppColors.bkashPink : AppColors.caliperCrimson),
-                backgroundColor: AppColors.cardWhite,
-                side: BorderSide(
-                  color: isSelected
-                      ? (isAamarPay
-                          ? const Color(0xFF0F766E)
-                          : (isBkash
-                              ? AppColors.bkashCrimson
-                              : AppColors.caliperCrimson))
-                      : AppColors.slateBorder,
-                  width: 1.2,
-                ),
-                onSelected: (val) {
-                  if (val) setState(() => _selectedMethod = method);
-                },
-              );
-            }).toList(),
+            ].map(_buildMethodChip).toList(),
           ),
           if (_selectedMethod == _aamarPayMethod) _buildCustomerDetailsSection(),
           const SizedBox(height: 20),
@@ -298,6 +255,67 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildMethodChip(String method) {
+    final isSelected = _selectedMethod == method;
+    final displayLabel = method == _aamarPayMethod
+        ? 'aamarPay'
+        : method.replaceAll('SSLCommerz-', '');
+    final Widget iconWidget;
+    if (method == _aamarPayMethod) {
+      iconWidget = const Icon(
+        Icons.verified_user_outlined,
+        size: 18,
+        color: Color(0xFF0F766E),
+      );
+    } else if (method.contains('bKash')) {
+      iconWidget = const BrandLogo(brand: 'bkash', size: 18);
+    } else if (method.contains('Nagad')) {
+      iconWidget = const BrandLogo(brand: 'nagad', size: 18);
+    } else if (method.contains('Card')) {
+      iconWidget = const Icon(
+        Icons.credit_card,
+        size: 18,
+        color: Color(0xFF1E40AF),
+      );
+    } else {
+      iconWidget = const Icon(
+        Icons.payments_outlined,
+        size: 18,
+        color: AppColors.emeraldDark,
+      );
+    }
+
+    final isBkash = method.contains('bKash');
+    final isAamarPay = method == _aamarPayMethod;
+    return ChoiceChip(
+      avatar: iconWidget,
+      label: Text(
+        displayLabel,
+        style: TextStyle(
+          color: isSelected ? Colors.white : AppColors.chassisText,
+          fontWeight: FontWeight.bold,
+          fontSize: 11.5,
+        ),
+      ),
+      selected: isSelected,
+      selectedColor: isAamarPay
+          ? const Color(0xFF0F766E)
+          : (isBkash ? AppColors.bkashPink : AppColors.caliperCrimson),
+      backgroundColor: AppColors.cardWhite,
+      side: BorderSide(
+        color: isSelected
+            ? (isAamarPay
+                ? const Color(0xFF0F766E)
+                : (isBkash ? AppColors.bkashCrimson : AppColors.caliperCrimson))
+            : AppColors.slateBorder,
+        width: 1.2,
+      ),
+      onSelected: (val) {
+        if (val) setState(() => _selectedMethod = method);
+      },
     );
   }
 

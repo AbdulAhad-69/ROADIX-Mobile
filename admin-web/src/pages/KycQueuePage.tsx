@@ -176,6 +176,8 @@ export function KycQueuePage() {
             onClick={() => {
               setStatusFilter(tab.value);
               setPage(0);
+              setActionNotice(null);
+              setErrorMsg(null);
             }}
           >
             {tab.label}
@@ -184,8 +186,16 @@ export function KycQueuePage() {
       </div>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadQueue()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
       {actionNotice && (
@@ -217,7 +227,34 @@ export function KycQueuePage() {
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="empty-cell">
-                      No mechanic verification records match this filter.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load mechanic verification records.'
+                          : 'No mechanic verification records match this filter.'}
+                      </div>
+                      <div className="empty-cell-actions">
+                        {errorMsg ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => void loadQueue()}
+                            disabled={loading}
+                          >
+                            Retry
+                          </button>
+                        ) : statusFilter !== '' ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setStatusFilter('');
+                              setPage(0);
+                            }}
+                          >
+                            Show All Submissions
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (

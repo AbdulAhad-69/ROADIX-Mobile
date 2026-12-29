@@ -11,6 +11,7 @@ import 'login_screen.dart';
 /// - Suspended/deactivated accounts (`is_active = false`)
 /// - Revoked or expired sessions (`session_valid = false`)
 /// - Administrators (`role = admin`, who must use the independent Admin Website)
+/// - Anonymous guest sessions (disabled; must sign in with a registered account)
 /// - Unknown, incomplete, or improperly provisioned accounts
 class AccountStatusScreen extends StatefulWidget {
   const AccountStatusScreen({
@@ -126,11 +127,11 @@ class _AccountStatusScreenState extends State<AccountStatusScreen> {
           'Administrator accounts cannot access the Motorist or Mechanic mobile app. Sign in to the dedicated ROADIX Administration website with MFA verification.',
           false,
         ),
-      AccountAccessBlockReason.anonymousMechanicForbidden => (
-          Icons.verified_user_outlined,
+      AccountAccessBlockReason.anonymousSessionDisabled => (
+          Icons.no_accounts_rounded,
           AppColors.caliperCrimson,
-          'Invalid Guest Session',
-          'Mechanic accounts cannot operate under an anonymous session. Please sign out and sign in with your registered mechanic credentials.',
+          'Guest Access Disabled',
+          'Anonymous guest sessions are disabled. Please sign out and sign in with a registered Motorist or Mechanic account using Email or Google.',
           false,
         ),
       AccountAccessBlockReason.unknownOrIncomplete ||

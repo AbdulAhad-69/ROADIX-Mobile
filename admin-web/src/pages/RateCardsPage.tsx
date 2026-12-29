@@ -152,8 +152,16 @@ export function RateCardsPage() {
       </div>
 
       {errorMsg && (
-        <div className="notice-banner notice-error" role="alert">
-          {errorMsg}
+        <div className="notice-banner notice-error notice-row" role="alert">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => void loadCards()}
+            disabled={loading}
+          >
+            Retry
+          </button>
         </div>
       )}
       {successMsg && (
@@ -185,7 +193,31 @@ export function RateCardsPage() {
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="empty-cell">
-                      No rate cards found for this vehicle class.
+                      <div>
+                        {errorMsg
+                          ? 'Unable to load standard rate cards.'
+                          : 'No rate cards found for this vehicle class.'}
+                      </div>
+                      <div className="empty-cell-actions">
+                        {errorMsg ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => void loadCards()}
+                            disabled={loading}
+                          >
+                            Retry
+                          </button>
+                        ) : vehicleFilter !== '' ? (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => setVehicleFilter('')}
+                          >
+                            Show All Classes
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -304,9 +336,31 @@ export function RateCardsPage() {
               />
             </label>
 
-            <button type="submit" className="primary-button" disabled={saving}>
-              {saving ? 'Saving Rate Card…' : 'Upsert Rate Card'}
-            </button>
+            <div className="action-row">
+              <button
+                type="submit"
+                className="primary-button compact-button"
+                disabled={saving}
+              >
+                {saving ? 'Saving Rate Card…' : 'Upsert Rate Card'}
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={saving}
+                onClick={() => {
+                  setFaultType('');
+                  setBaseFee('');
+                  setMaxFee('');
+                  setCurrency('BDT');
+                  setReason('');
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                }}
+              >
+                Clear
+              </button>
+            </div>
 
             <p className="form-footnote">
               Rate card deletion is intentionally omitted because no audited

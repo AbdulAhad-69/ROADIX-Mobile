@@ -35,7 +35,10 @@ test('All 8 Admin module pages exist and placeholder AdminModulePage is removed'
 
 test('App.tsx wraps every operational route in ProtectedAdminRoute + AdminLayout', () => {
   const appSrc = readSrc('App.tsx');
-  assert.match(appSrc, /<ProtectedAdminRoute>\s*<AdminLayout>\{children\}<\/AdminLayout>\s*<\/ProtectedAdminRoute>/);
+  assert.match(
+    appSrc,
+    /<ProtectedAdminRoute>\s*<AdminLayout>\s*<Suspense[\s\S]*?>\{children\}<\/Suspense>\s*<\/AdminLayout>\s*<\/ProtectedAdminRoute>/,
+  );
 
   for (const route of [
     '/overview',

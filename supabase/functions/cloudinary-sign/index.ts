@@ -57,6 +57,12 @@ Deno.serve(async (req: Request) => {
         { status: 403, headers: corsHeaders },
       );
     }
+    if (ctx.is_anonymous === true) {
+      return Response.json(
+        { error: "Anonymous guest sessions are disabled. Please sign in with a registered account." },
+        { status: 403, headers: corsHeaders },
+      );
+    }
 
     const body = await req.json().catch(() => ({}));
     const rawFolder = String(body.folder ?? "roadix/uploads").trim();
@@ -74,14 +80,6 @@ Deno.serve(async (req: Request) => {
       return Response.json(
         { error: "Requested upload folder is not permitted." },
         { status: 400, headers: corsHeaders },
-      );
-    }
-
-    // Anonymous SOS guests may upload breakdown fault photos, but not avatars or general uploads.
-    if (ctx.is_anonymous === true && rawFolder !== "roadix/faults") {
-      return Response.json(
-        { error: "Anonymous guest sessions may only upload breakdown fault photos." },
-        { status: 403, headers: corsHeaders },
       );
     }
 

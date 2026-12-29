@@ -413,6 +413,11 @@ void main() {
 
       expect(E2EFinders.brandLogo('bkash'), findsWidgets);
       expect(E2EFinders.brandLogo('nagad'), findsWidgets);
+      expect(find.text('Legacy fallback (SSLCommerz):'), findsOneWidget);
+      expect(find.text('PAY ৳ 1050 VIA AAMARPAY'), findsOneWidget);
+
+      await tester.tap(find.text('bKash'));
+      await tester.pumpAndSettle();
       expect(find.text('PAY ৳ 1050 VIA SSLCOMMERZ'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);

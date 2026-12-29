@@ -90,6 +90,8 @@ class _DispatchScreenState extends State<DispatchScreen>
   Map<String, dynamic>? _activeQuotation;
   Map<String, dynamic>? _acceptedQuotation;
   bool _paymentDone = false;
+  bool _isPollingRequest = false;
+  bool _isPollingAssigned = false;
   StreamSubscription? _statusSubscription;
   StreamSubscription? _searchingStatusSubscription;
   Timer? _assignedPollTimer;
@@ -572,44 +574,52 @@ class _DispatchScreenState extends State<DispatchScreen>
 
     // Check request status and offer status every 2.5 seconds to detect mechanic acceptance or decline
     _pollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
-      if (_requestId == null) return;
-      final req = await _supabaseService.getServiceRequest(_requestId!);
-      if (req != null) {
-        _hydrateBreakdownLocation(req);
-        final st = req['status'] as String?;
-        if (st == 'cancelled') {
-          _stopTimers();
-          if (mounted) setState(() => _phase = DispatchPhase.cancelled);
-          return;
-        }
-        if (st == 'assigned' ||
-            st == 'en_route' ||
-            st == 'arrived' ||
-            st == 'diagnosing' ||
-            st == 'quote_pending' ||
-            st == 'servicing' ||
-            st == 'completed') {
-          _stopTimers();
-          final mechanicId = req['mechanic_id'] as String?;
-          if (mechanicId != null && mounted) {
-            await _onMechanicAssigned(mechanicId, initialStatus: st);
+      if (_requestId == null || _isPollingRequest || !mounted) return;
+      _isPollingRequest = true;
+      try {
+        final req = await _supabaseService.getServiceRequest(_requestId!);
+        if (!mounted) return;
+        if (req != null) {
+          _hydrateBreakdownLocation(req);
+          final st = req['status'] as String?;
+          if (st == 'cancelled') {
+            _stopTimers();
+            setState(() => _phase = DispatchPhase.cancelled);
             return;
           }
+          if (st == 'assigned' ||
+              st == 'en_route' ||
+              st == 'arrived' ||
+              st == 'diagnosing' ||
+              st == 'quote_pending' ||
+              st == 'servicing' ||
+              st == 'completed') {
+            _stopTimers();
+            final mechanicId = req['mechanic_id'] as String?;
+            if (mechanicId != null) {
+              await _onMechanicAssigned(mechanicId, initialStatus: st);
+              return;
+            }
+          }
         }
-      }
 
-      // Check if offer was declined/rejected by the mechanic
-      if (_phase == DispatchPhase.offered) {
-        final latestOffer = await _supabaseService.getLatestOfferForRequest(_requestId!);
-        if (latestOffer != null) {
-          final offerStatus = latestOffer['status'] as String?;
-          if (offerStatus == 'rejected' || offerStatus == 'declined' || offerStatus == 'timed_out') {
-            _countdownTimer?.cancel();
-            _pollTimer?.cancel();
-            if (mounted) {
+        // Check if offer was declined/rejected by the mechanic
+        if (_phase == DispatchPhase.offered) {
+          final latestOffer =
+              await _supabaseService.getLatestOfferForRequest(_requestId!);
+          if (!mounted) return;
+          if (latestOffer != null) {
+            final offerStatus = latestOffer['status'] as String?;
+            if (offerStatus == 'rejected' ||
+                offerStatus == 'declined' ||
+                offerStatus == 'timed_out') {
+              _countdownTimer?.cancel();
+              _pollTimer?.cancel();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Technician unavailable. Searching next nearby workshop...'),
+                  content: Text(
+                    'Technician unavailable. Searching next nearby workshop...',
+                  ),
                   duration: Duration(seconds: 2),
                 ),
               );
@@ -617,6 +627,8 @@ class _DispatchScreenState extends State<DispatchScreen>
             }
           }
         }
+      } finally {
+        _isPollingRequest = false;
       }
     });
   }
@@ -727,18 +739,23 @@ class _DispatchScreenState extends State<DispatchScreen>
 
     // Fallback polling every 3 seconds
     _assignedPollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (_requestId == null || !mounted) return;
-      final req = await _supabaseService.getServiceRequest(_requestId!);
-      if (req != null) {
+      if (_requestId == null || _isPollingAssigned || !mounted) return;
+      _isPollingAssigned = true;
+      try {
+        final req = await _supabaseService.getServiceRequest(_requestId!);
+        if (!mounted || req == null) return;
         final status = req['status'] as String?;
         if (status != null && status != _currentServiceStatus) {
           _handleStatusTransition(status);
         }
+      } finally {
+        _isPollingAssigned = false;
       }
     });
   }
 
   Future<void> _handleStatusTransition(String newStatus) async {
+    if (!mounted) return;
     setState(() => _currentServiceStatus = newStatus);
 
     if (newStatus == 'quote_pending') {
@@ -844,12 +861,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     final customerName = profileName.isNotEmpty ? profileName : metaName;
     final profilePhone = profile?['phone']?.toString().trim() ?? '';
     final authPhone = authUser?.phone?.trim() ?? '';
-    final guestPhone = _supabaseService.isAnonymous
-        ? (_supabaseService.guestCallbackPhone ?? '')
-        : '';
-    final customerPhone = profilePhone.isNotEmpty
-        ? profilePhone
-        : (authPhone.isNotEmpty ? authPhone : guestPhone);
+    final customerPhone = profilePhone.isNotEmpty ? profilePhone : authPhone;
     final customerEmail = authUser?.email?.trim() ?? '';
 
     if (!mounted || _requestId == null) return;

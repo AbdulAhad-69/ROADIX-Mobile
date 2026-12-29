@@ -244,6 +244,15 @@ test("Preserves auth, session, role, ownership, status, duplicate-payment, and q
     assert.equal(res.status, 403);
     assert.equal(db.transactions.length, 0);
   }
+  // Anonymous guest session -> 403
+  {
+    const { db, deps } = createHarness({
+      accountContext: { role: "motorist", is_active: true, session_valid: true, is_anonymous: true },
+    });
+    const res = await handleSslcommerzInit(makeRequest(), deps);
+    assert.equal(res.status, 403);
+    assert.equal(db.transactions.length, 0);
+  }
   // Non-motorist role -> 403
   {
     const { db, deps } = createHarness({

@@ -321,6 +321,14 @@ test("aamarpay-init enforces auth, role, ownership, duplicate-payment, and profi
     assert.equal((await handleAamarPayInit(makeInitReq(), deps)).status, 403);
     assert.equal(db.transactions.length, 0);
   }
+  // Anonymous guest session -> 403
+  {
+    const { db, deps } = createHarness({
+      accountContext: { role: "motorist", is_active: true, session_valid: true, is_anonymous: true },
+    });
+    assert.equal((await handleAamarPayInit(makeInitReq(), deps)).status, 403);
+    assert.equal(db.transactions.length, 0);
+  }
   // Mechanic role -> 403
   {
     const { db, deps } = createHarness({
@@ -543,6 +551,16 @@ test("aamarpay-verify rejects failed/expired/mismatched payments and preserves p
     assert.equal(res.status, 504);
     assert.equal(db.transactions[0].status, "pending");
   }
+});
+
+test("aamarpay-verify rejects anonymous guest sessions with 403", async () => {
+  const { db, deps } = createHarness({
+    transactions: [makePendingTx()],
+    accountContext: { role: "motorist", is_active: true, session_valid: true, is_anonymous: true },
+  });
+  const res = await handleAamarPayVerify(makeVerifyReq(), deps);
+  assert.equal(res.status, 403);
+  assert.equal(db.transactions[0].status, "pending");
 });
 
 test("verifyHmacSha256Hex validates exact HMAC-SHA256 hex digest", async () => {

@@ -1,6 +1,6 @@
 # ROADIX aamarPay Sandbox Integration
 
-> **Phase 8 Status:** **Implementation and deployment complete; sandbox E2E verification blocked by external provider connectivity.** Do not treat Phase 8 as complete or enable aamarPay in production until the remaining E2E checks below pass.
+> **Current Status:** **Promoted as primary online checkout option (local branch); deployed on Supabase (`v2`); live sandbox E2E verification still blocked by external provider connectivity.** Do not enable aamarPay in production or retire SSLCommerz until all 10 remaining E2E checks pass.
 
 aamarPay is integrated alongside **SSLCommerz** and **Cash Settlement** as an audited payment option for roadside assistance rescues. All merchant credentials live strictly in **Supabase Edge Function Secrets** — never in Flutter, React, or committed files.
 
@@ -8,7 +8,7 @@ aamarPay is integrated alongside **SSLCommerz** and **Cash Settlement** as an au
 
 1. **Flutter Checkout (`DispatchSettlementSheet`):** Reads the authenticated Motorist's real profile (`full_name`, `phone`) and Auth email. If any billing detail is missing (or matches a placeholder), the UI prompts the Motorist to complete it before proceeding.
 2. **`aamarpay-init` Edge Function (`verify_jwt: true`):**
-   - Validates active, non-revoked `motorist` session via `get_my_account_context()`.
+   - Validates active, non-revoked, non-anonymous `motorist` session via `get_my_account_context()` (`403` if `ctx.is_anonymous === true` — pending remote Edge Function redeploy).
    - Verifies service-request ownership, `servicing`/`completed` status, no existing `completed` transaction, and an `accepted` quotation.
    - Rejects incomplete customer details (`422` + `missing_fields`) before creating any DB row.
    - Inserts a `pending` row in `public.transactions` (`RDX-AMP-SBX-...` / `RDX-AMP-LIVE-...`).
@@ -41,7 +41,7 @@ Configure these in **Supabase Dashboard -> Edge Functions -> Secrets** before de
 | Secret Name | Sandbox Test Value (from `aamarpay.readme.io`) | Notes |
 |---|---|---|
 | `AAMARPAY_STORE_ID` | `aamarpaytest` | Publicly documented aamarPay sandbox store ID. |
-| `AAMARPAY_SIGNATURE_KEY` | `dbb74894e82415a2f7ff0ec3a97e4183` | Publicly documented aamarPay sandbox signature key. |
+| `AAMARPAY_SIGNATURE_KEY` | `<see aamarpay.readme.io>` | Publicly documented aamarPay sandbox signature key (never commit actual key strings). |
 | `AAMARPAY_IS_SANDBOX` | `true` | Set `false` only with approved production credentials. |
 | `AAMARPAY_IPN_SECRET` | *(optional random secret)* | Optional HMAC-SHA256 secret for `x-aamarpay-signature` on headless IPN calls. |
 
@@ -79,9 +79,9 @@ All six pre-existing Edge Functions (`sslcommerz-init` v5, `sslcommerz-ipn` v3, 
   - `aamarpay-verify` (`15_000 ms` `AbortController`): returns `502`/`504` with `status: "pending"`; never marks a transaction or service request `completed` without `status_code === "2"` and `pay_status === "Successful"` from `api/v1/trxcheck/request.php` plus `mer_txnid`, `store_id`, `currency === "BDT"`, and amount (`<= 0.5 BDT`) checks.
   - `aamarpay-ipn` (`15_000 ms` `AbortController`): returns `502`/`504` for headless IPN or `302` with `status=pending` for browser callbacks; never trusts raw IPN body claims or redirect query params alone.
 - **Flutter UI (`DispatchSettlementSheet`, `AamarPayService`):**
-  - Default selection remains **`SSLCommerz-bKash`**.
+  - **Primary Online Checkout:** `aamarPay-Online` is now promoted as the default online checkout option in `DispatchSettlementSheet`. **SSLCommerz** remains available as a labeled **legacy / fallback** option (and **Cash Settlement** is unchanged) until live aamarPay sandbox E2E passes.
   - On timeout/error/unreachable gateway, `aamarpay-init` failure throws inside `_submitAamarPayPayment`, keeps the sheet open, resets `_isProcessing = false`, and displays a red error `SnackBar` — it never silently succeeds. `AamarPayService.verifyPayment` treats `502`/`504`/network errors as `pending` rather than `completed`.
-  - **Transparency note:** Because code was kept unchanged per Phase 8.1 instructions, the `aamarPay` `ChoiceChip` remains **visible and selectable** in source code (no outage feature flag or disable toggle was added). It fails closed with an error if tapped during an outage.
+  - **Transparency note:** Because external provider recovery is pending, the `aamarPay` `ChoiceChip` remains selectable and fails closed with a clear error message if tapped during an outage.
 - **Existing SSLCommerz & Cash flows preserved:**
   - **Cash Settlement** (`confirm_cash_settlement` RPC) is untouched and unaffected by external gateway outages.
   - **SSLCommerz** (`sslcommerz-init` v5 / `sslcommerz-ipn` v3, code unchanged since Phase 7.2 `v4`) remains untouched in code and deployed state *(note Phase 7.2's separate SSLCommerz sandbox credential `502` issue, which requires dashboard credential verification independently of aamarPay)*.
@@ -109,4 +109,15 @@ Run these once `sandbox.aamarpay.com` is reachable again:
 
 - Official `aamarpay.readme.io` docs state IPN messages are signed, but do **not** publish a standardized HMAC header name or signing formula for standalone webhook verification.
 - **Mitigation:** ROADIX never marks a payment `completed` from IPN body claims or redirect URLs. Both `aamarpay-ipn` and `aamarpay-verify` perform an authoritative server-to-server `GET` against `api/v1/trxcheck/request.php` authenticated with `store_id` and `signature_key`. In addition, optional `AAMARPAY_IPN_SECRET` (`x-aamarpay-signature`, HMAC-SHA256 hex) is supported fail-closed for proxy/webhook authentication.
-- Confirm exact IPN signing format with aamarPay onboarding support before enabling live production IPN traffic.
+## 6. SSLCommerz Retention & Retirement Gate
+
+Do **not** delete SSLCommerz code, Edge Functions, or secrets until all 10 live aamarPay sandbox E2E tests in Section 4 pass. Once verified, retire SSLCommerz in a dedicated PR:
+
+1. Confirm live aamarPay `aamarpay-init`, `aamarpay-ipn`, `aamarpay-verify`, duplicate replay, cancel path, and WebView E2E pass.
+2. Remove SSLCommerz option chip from `DispatchSettlementSheet` and fallback paths in `dispatch_screen.dart`.
+3. Remove `lib/src/core/services/sslcommerz_service.dart` (renaming `sslcommerz_checkout_screen.dart` to a gateway-neutral checkout screen if retained for aamarPay WebView).
+4. Delete `supabase/functions/sslcommerz-init/` and `supabase/functions/sslcommerz-ipn/` after undeploying them from Supabase, and remove `supabase/tests/sslcommerz_init.test.mjs`.
+5. Remove `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWD`, and `SSLCOMMERZ_IS_SANDBOX` from Supabase Edge Function Secrets and [.env.example](../.env.example).
+6. Preserve historical `sslcommerz` rows in `public.transactions` and Admin Web `FinancialsPage` rendering (never delete financial audit history).
+
+*(Note: exact per-file retirement checklist from the `mobile-pay-perf` audit should be cross-checked before executing the removal PR.)*

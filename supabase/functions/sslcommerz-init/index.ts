@@ -102,6 +102,12 @@ export async function handleSslcommerzInit(
         { status: 403, headers: corsHeaders },
       );
     }
+    if (ctx.is_anonymous === true) {
+      return Response.json(
+        { error: "Anonymous guest sessions are disabled. Please sign in with a registered account." },
+        { status: 403, headers: corsHeaders },
+      );
+    }
     if (ctx.role !== "motorist") {
       return Response.json(
         { error: "Only motorist accounts may initiate rescue payments." },

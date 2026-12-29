@@ -77,21 +77,24 @@ void main() {
       });
       expect(ctx.isMotorist, isTrue);
       expect(ctx.isRegisteredMotorist, isTrue);
-      expect(ctx.isGuestMotorist, isFalse);
       expect(ctx.canAccessMobileExperience, isTrue);
       expect(ctx.rawRole, 'motorist');
     });
 
-    test('active guest motorist is distinguished from registered motorist', () {
+    test('anonymous motorist session fails closed (guest login disabled)', () {
       final ctx = AuthAccountContext.fromMap({
         'user_id': 'u-guest',
         'role': 'motorist',
         'is_active': true,
         'is_anonymous': true,
       });
-      expect(ctx.isGuestMotorist, isTrue);
+      expect(ctx.isAnonymous, isTrue);
       expect(ctx.isRegisteredMotorist, isFalse);
-      expect(ctx.canAccessMobileExperience, isTrue);
+      expect(ctx.canAccessMobileExperience, isFalse);
+      expect(
+        ctx.mobileBlockReason,
+        AccountAccessBlockReason.anonymousSessionDisabled,
+      );
     });
 
     test('active non-anonymous mechanic with profile state is parsed cleanly',
