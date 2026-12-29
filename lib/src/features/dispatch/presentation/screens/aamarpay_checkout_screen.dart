@@ -4,15 +4,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../app/theme/app_colors.dart';
 
-/// Outcome returned by [SslcommerzCheckoutScreen] or URL callback classifier.
-enum SslcommerzOutcome {
+/// Outcome returned by [AamarPayCheckoutScreen] or URL callback classifier.
+enum AamarPayOutcome {
   success,
   failed,
   cancelled,
 }
 
-/// Decision computed for any navigation URL observed inside SSLCommerz WebView.
-enum SslcommerzNavigationAction {
+/// Decision computed for any navigation URL observed inside the aamarPay WebView.
+enum AamarPayNavigationAction {
   navigate,
   completeSuccess,
   completeFailed,
@@ -21,13 +21,13 @@ enum SslcommerzNavigationAction {
 }
 
 /// Parsed URL classification result with extracted gateway parameters (`tran_id`, `val_id`).
-class SslcommerzUrlDecision {
-  final SslcommerzNavigationAction action;
+class AamarPayUrlDecision {
+  final AamarPayNavigationAction action;
   final String? tranId;
   final String? valId;
   final String? reason;
 
-  const SslcommerzUrlDecision({
+  const AamarPayUrlDecision({
     required this.action,
     this.tranId,
     this.valId,
@@ -35,14 +35,14 @@ class SslcommerzUrlDecision {
   });
 }
 
-/// Result returned when [SslcommerzCheckoutScreen] pops back to `DispatchScreen`.
-class SslcommerzCheckoutResult {
-  final SslcommerzOutcome outcome;
+/// Result returned when [AamarPayCheckoutScreen] pops back to `DispatchScreen`.
+class AamarPayCheckoutResult {
+  final AamarPayOutcome outcome;
   final String? tranId;
   final String? valId;
   final String? message;
 
-  const SslcommerzCheckoutResult({
+  const AamarPayCheckoutResult({
     required this.outcome,
     this.tranId,
     this.valId,
@@ -52,15 +52,15 @@ class SslcommerzCheckoutResult {
 
 /// Classifies gateway redirects deterministically so callback handling can be
 /// unit-tested without a native WebView plugin.
-SslcommerzUrlDecision classifySslcommerzUrl(
+AamarPayUrlDecision classifyAamarPayUrl(
   String rawUrl, {
   String callbackScheme = 'io.supabase.roadix',
   String callbackHost = 'payment-callback',
 }) {
   final uri = Uri.tryParse(rawUrl.trim());
   if (uri == null || uri.scheme.isEmpty) {
-    return const SslcommerzUrlDecision(
-      action: SslcommerzNavigationAction.block,
+    return const AamarPayUrlDecision(
+      action: AamarPayNavigationAction.block,
       reason: 'Malformed URL',
     );
   }
@@ -72,60 +72,59 @@ SslcommerzUrlDecision classifySslcommerzUrl(
     final tranId = uri.queryParameters['tran_id']?.trim();
     final valId = uri.queryParameters['val_id']?.trim();
     return switch (status) {
-      'success' || 'valid' || 'validated' || 'pending' => SslcommerzUrlDecision(
-          action: SslcommerzNavigationAction.completeSuccess,
+      'success' || 'valid' || 'validated' || 'pending' => AamarPayUrlDecision(
+          action: AamarPayNavigationAction.completeSuccess,
           tranId: tranId,
           valId: valId,
         ),
-      'cancelled' || 'cancel' => SslcommerzUrlDecision(
-          action: SslcommerzNavigationAction.completeCancelled,
+      'cancelled' || 'cancel' => AamarPayUrlDecision(
+          action: AamarPayNavigationAction.completeCancelled,
           tranId: tranId,
           reason: 'Payment cancelled by customer.',
         ),
-      _ => SslcommerzUrlDecision(
-          action: SslcommerzNavigationAction.completeFailed,
+      _ => AamarPayUrlDecision(
+          action: AamarPayNavigationAction.completeFailed,
           tranId: tranId,
           reason: uri.queryParameters['error'] ??
-              'SSLCommerz reported a failed transaction.',
+              'aamarPay reported a failed transaction.',
         ),
     };
   }
 
   if (scheme == 'https' || scheme == 'http') {
-    return const SslcommerzUrlDecision(
-      action: SslcommerzNavigationAction.navigate,
+    return const AamarPayUrlDecision(
+      action: AamarPayNavigationAction.navigate,
     );
   }
 
-  return SslcommerzUrlDecision(
-    action: SslcommerzNavigationAction.block,
+  return AamarPayUrlDecision(
+    action: AamarPayNavigationAction.block,
     reason: 'Blocked unsafe URI scheme: $scheme',
   );
 }
 
-/// Interactive in-app WebView presenting hosted payment gateway checkout
-/// (SSLCommerz or aamarPay). Redirects never confirm settlement on their own;
-/// callers must always verify server-side via Edge Functions/IPN.
-class SslcommerzCheckoutScreen extends StatefulWidget {
+/// Interactive in-app WebView presenting hosted aamarPay checkout.
+/// Redirects never confirm settlement on their own; callers must always verify
+/// server-side via `aamarpay-verify` / `aamarpay-ipn`.
+class AamarPayCheckoutScreen extends StatefulWidget {
   final String gatewayPageUrl;
   final String transactionId;
   final double amount;
   final String gatewayLabel;
 
-  const SslcommerzCheckoutScreen({
+  const AamarPayCheckoutScreen({
     super.key,
     required this.gatewayPageUrl,
     required this.transactionId,
     required this.amount,
-    this.gatewayLabel = 'SSLCommerz',
+    this.gatewayLabel = 'aamarPay',
   });
 
   @override
-  State<SslcommerzCheckoutScreen> createState() =>
-      _SslcommerzCheckoutScreenState();
+  State<AamarPayCheckoutScreen> createState() => _AamarPayCheckoutScreenState();
 }
 
-class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
+class _AamarPayCheckoutScreenState extends State<AamarPayCheckoutScreen> {
   WebViewController? _controller;
   double _progress = 0.0;
   bool _hasCompleted = false;
@@ -161,38 +160,38 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
             }
           },
           onNavigationRequest: (request) {
-            final decision = classifySslcommerzUrl(request.url);
+            final decision = classifyAamarPayUrl(request.url);
             switch (decision.action) {
-              case SslcommerzNavigationAction.completeSuccess:
+              case AamarPayNavigationAction.completeSuccess:
                 _finish(
-                  SslcommerzCheckoutResult(
-                    outcome: SslcommerzOutcome.success,
+                  AamarPayCheckoutResult(
+                    outcome: AamarPayOutcome.success,
                     tranId: decision.tranId ?? widget.transactionId,
                     valId: decision.valId,
                   ),
                 );
                 return NavigationDecision.prevent;
-              case SslcommerzNavigationAction.completeFailed:
+              case AamarPayNavigationAction.completeFailed:
                 _finish(
-                  SslcommerzCheckoutResult(
-                    outcome: SslcommerzOutcome.failed,
+                  AamarPayCheckoutResult(
+                    outcome: AamarPayOutcome.failed,
                     tranId: decision.tranId ?? widget.transactionId,
                     message: decision.reason,
                   ),
                 );
                 return NavigationDecision.prevent;
-              case SslcommerzNavigationAction.completeCancelled:
+              case AamarPayNavigationAction.completeCancelled:
                 _finish(
-                  SslcommerzCheckoutResult(
-                    outcome: SslcommerzOutcome.cancelled,
+                  AamarPayCheckoutResult(
+                    outcome: AamarPayOutcome.cancelled,
                     tranId: decision.tranId ?? widget.transactionId,
                     message: decision.reason,
                   ),
                 );
                 return NavigationDecision.prevent;
-              case SslcommerzNavigationAction.block:
+              case AamarPayNavigationAction.block:
                 return NavigationDecision.prevent;
-              case SslcommerzNavigationAction.navigate:
+              case AamarPayNavigationAction.navigate:
                 return NavigationDecision.navigate;
             }
           },
@@ -201,7 +200,7 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
       ..loadRequest(Uri.parse(widget.gatewayPageUrl));
   }
 
-  void _finish(SslcommerzCheckoutResult result) {
+  void _finish(AamarPayCheckoutResult result) {
     if (_hasCompleted) return;
     _hasCompleted = true;
     if (mounted) {
@@ -216,8 +215,8 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
           _finish(
-            SslcommerzCheckoutResult(
-              outcome: SslcommerzOutcome.cancelled,
+            AamarPayCheckoutResult(
+              outcome: AamarPayOutcome.cancelled,
               tranId: widget.transactionId,
               message: 'Checkout closed before completion.',
             ),
@@ -231,8 +230,8 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
             icon: const Icon(Icons.close),
             tooltip: 'Cancel checkout',
             onPressed: () => _finish(
-              SslcommerzCheckoutResult(
-                outcome: SslcommerzOutcome.cancelled,
+              AamarPayCheckoutResult(
+                outcome: AamarPayOutcome.cancelled,
                 tranId: widget.transactionId,
                 message: 'Checkout cancelled.',
               ),
@@ -255,8 +254,8 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
               ),
             ],
           ),
-          actions: [
-            const Padding(
+          actions: const [
+            Padding(
               padding: EdgeInsets.only(right: 12),
               child: Icon(
                 Icons.lock_outline,
@@ -355,8 +354,8 @@ class _SslcommerzCheckoutScreenState extends State<SslcommerzCheckoutScreen> {
                           const SizedBox(height: 20),
                           ElevatedButton(
                             onPressed: () => _finish(
-                              SslcommerzCheckoutResult(
-                                outcome: SslcommerzOutcome.success,
+                              AamarPayCheckoutResult(
+                                outcome: AamarPayOutcome.success,
                                 tranId: widget.transactionId,
                               ),
                             ),

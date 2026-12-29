@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAdminAuth } from '../auth/AdminAuthContext';
+import { AuthShowcaseShell } from '../components/AuthShowcaseShell';
+import { IconAlert, IconCheckCircle, IconLock } from '../components/Icons';
 
 interface LocationState {
   from?: string;
@@ -49,95 +51,92 @@ export function LoginPage() {
   }
 
   return (
-    <main className="command-viewport">
-      <section className="command-card" aria-labelledby="admin-login-title">
-        <div className="command-header">
-          <span className="brand-badge">ROADIX ADMIN</span>
-          <span className="env-pill">OPERATIONS PORTAL</span>
-        </div>
-
-        <h1 id="admin-login-title" className="command-title">
-          Administrator Sign In
-        </h1>
-        <p className="command-subtitle">
-          Controlled operations console for ROADIX Bangladesh. Mandatory TOTP
-          multi-factor verification (<code>aal2</code>) is enforced server-side.
-        </p>
-
-        {!isSupabaseConfigured && (
-          <div className="notice-banner notice-warning" role="status">
-            Supabase environment variables are not configured. Provide{' '}
+    <AuthShowcaseShell
+      badge="OPERATIONS PORTAL"
+      titleId="admin-login-title"
+      title="Administrator Sign In"
+      subtitle="Sign in with your provisioned ROADIX administrator credentials. Mandatory TOTP verification (aal2) is enforced server-side."
+    >
+      {!isSupabaseConfigured && (
+        <div className="notice-banner notice-warning" role="status">
+          <IconAlert size={16} />
+          <span>
+            Supabase environment variables are missing. Set{' '}
             <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>{' '}
-            in <code>admin-web/.env.local</code>.
-          </div>
-        )}
-
-        {errorMessage && (
-          <div className="notice-banner notice-error" role="alert">
-            {errorMessage}
-          </div>
-        )}
-
-        <div className="status-grid" aria-label="Portal security posture">
-          <div className="status-item">
-            <span className="status-label">Supabase Client</span>
-            <span
-              className={`status-value ${isSupabaseConfigured ? 'ok' : 'muted'}`}
-            >
-              {isSupabaseConfigured ? 'Configured (Anon Key)' : 'Not Configured'}
-            </span>
-          </div>
-          <div className="status-item">
-            <span className="status-label">MFA Policy</span>
-            <span className="status-value locked">Mandatory TOTP (AAL2)</span>
-          </div>
+            in <code>admin-web/.env</code> (copied from{' '}
+            <code>admin-web/.env.example</code>).
+          </span>
         </div>
+      )}
 
-        <form className="command-form" onSubmit={handleSubmit} noValidate>
-          <label className="field-label">
-            <span>Administrator Email</span>
-            <input
-              type="email"
-              name="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="ops.admin@roadix.app"
-              autoComplete="username"
-              required
-              disabled={!isSupabaseConfigured || submitting}
-            />
-          </label>
+      {errorMessage && (
+        <div className="notice-banner notice-error" role="alert">
+          <IconAlert size={16} />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
-          <label className="field-label">
-            <span>Password</span>
-            <input
-              type="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              autoComplete="current-password"
-              required
-              disabled={!isSupabaseConfigured || submitting}
-            />
-          </label>
+      <div className="status-grid" aria-label="Portal security posture">
+        <div className="status-item">
+          <span className="status-label">Backend Link</span>
+          <span className={`status-value ${isSupabaseConfigured ? 'ok' : 'muted'}`}>
+            <IconCheckCircle size={13} />
+            {isSupabaseConfigured ? 'Live (Anon Key)' : 'Not Configured'}
+          </span>
+        </div>
+        <div className="status-item">
+          <span className="status-label">MFA Policy</span>
+          <span className="status-value locked">
+            <IconLock size={13} />
+            TOTP Required (AAL2)
+          </span>
+        </div>
+      </div>
 
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={!isSupabaseConfigured || submitting || status === 'loading'}
-          >
-            {submitting || status === 'loading'
-              ? 'Verifying Credentials...'
-              : 'Sign In to Operations Console'}
-          </button>
+      <form className="command-form" onSubmit={handleSubmit} noValidate>
+        <label className="field-label">
+          <span>Administrator Email</span>
+          <input
+            type="email"
+            name="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="roadix.admin.demo@gmail.com"
+            autoComplete="username"
+            required
+            disabled={!isSupabaseConfigured || submitting}
+          />
+        </label>
 
-          <p className="form-footnote">
-            Public administrator registration is disabled. Accounts are
-            provisioned exclusively through controlled operations onboarding.
-          </p>
-        </form>
-      </section>
-    </main>
+        <label className="field-label">
+          <span>Password</span>
+          <input
+            type="password"
+            name="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
+            autoComplete="current-password"
+            required
+            disabled={!isSupabaseConfigured || submitting}
+          />
+        </label>
+
+        <button
+          type="submit"
+          className="primary-button"
+          disabled={!isSupabaseConfigured || submitting || status === 'loading'}
+        >
+          {submitting || status === 'loading'
+            ? 'Verifying Credentials…'
+            : 'Sign In to Operations Console'}
+        </button>
+
+        <p className="form-footnote">
+          Public administrator registration is disabled. Accounts are provisioned
+          exclusively through controlled operations onboarding.
+        </p>
+      </form>
+    </AuthShowcaseShell>
   );
 }

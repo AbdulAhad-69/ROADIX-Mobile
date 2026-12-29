@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roadix_mobile/src/app/config/app_config.dart';
 import 'package:roadix_mobile/src/core/services/aamarpay_service.dart';
-import 'package:roadix_mobile/src/features/dispatch/presentation/screens/sslcommerz_checkout_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/aamarpay_checkout_screen.dart';
 import 'package:roadix_mobile/src/features/dispatch/presentation/widgets/dispatch_settlement_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -154,20 +154,20 @@ void main() {
   });
 
   group('Phase 8: Callback Classification & Settlement Sheet UI', () {
-    test('classifySslcommerzUrl routes aamarPay pending/success/failed/cancelled callbacks', () {
-      final pending = classifySslcommerzUrl(
+    test('classifyAamarPayUrl routes aamarPay pending/success/failed/cancelled callbacks', () {
+      final pending = classifyAamarPayUrl(
         'io.supabase.roadix://payment-callback?gateway=aamarpay&status=pending&tran_id=RDX-AMP-1',
       );
-      expect(pending.action, equals(SslcommerzNavigationAction.completeSuccess));
+      expect(pending.action, equals(AamarPayNavigationAction.completeSuccess));
       expect(pending.tranId, equals('RDX-AMP-1'));
 
-      final cancelled = classifySslcommerzUrl(
+      final cancelled = classifyAamarPayUrl(
         'io.supabase.roadix://payment-callback?gateway=aamarpay&status=cancelled&tran_id=RDX-AMP-1',
       );
-      expect(cancelled.action, equals(SslcommerzNavigationAction.completeCancelled));
+      expect(cancelled.action, equals(AamarPayNavigationAction.completeCancelled));
     });
 
-    testWidgets('DispatchSettlementSheet offers aamarPay alongside SSLCommerz and prompts missing details', (tester) async {
+    testWidgets('DispatchSettlementSheet uses aamarPay and Cash Settlement and prompts missing details', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -189,7 +189,6 @@ void main() {
                 customerPhone: '',
                 customerEmail: '',
                 onCashSettled: () {},
-                onSslcommerzSettled: () {},
                 onAamarPaySettled: () {},
                 onPendingIpn: () {},
               ),
@@ -200,17 +199,17 @@ void main() {
 
       expect(find.text('aamarPay'), findsOneWidget);
       expect(find.text('Cash Settlement'), findsOneWidget);
-      expect(find.text('Legacy fallback (SSLCommerz):'), findsOneWidget);
+      expect(find.textContaining('SSLCommerz'), findsNothing);
       expect(find.text('PAY ৳ 700 VIA AAMARPAY'), findsOneWidget);
       expect(find.textContaining('Complete your full name, valid email address, valid phone number'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Full Name'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Email Address'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Phone Number'), findsOneWidget);
 
-      await tester.tap(find.text('bKash'));
+      await tester.tap(find.text('Cash Settlement'));
       await tester.pumpAndSettle();
 
-      expect(find.text('PAY ৳ 700 VIA SSLCOMMERZ'), findsOneWidget);
+      expect(find.text('CONFIRM CASH ৳ 700'), findsOneWidget);
     });
   });
 }

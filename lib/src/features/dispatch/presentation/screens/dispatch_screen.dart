@@ -897,20 +897,6 @@ class _DispatchScreenState extends State<DispatchScreen>
           );
           _showRatingDialog();
         },
-        onSslcommerzSettled: () {
-          if (!mounted) return;
-          setState(() {
-            _paymentDone = true;
-            _currentServiceStatus = 'completed';
-          });
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Payment verified and settled via SSLCommerz.'),
-              backgroundColor: AppColors.emeraldDark,
-            ),
-          );
-          _showRatingDialog();
-        },
         onAamarPaySettled: () {
           if (!mounted) return;
           setState(() {
@@ -1877,7 +1863,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Review itemized digital invoice and complete settlement via SSLCommerz or cash.',
+                    'Review itemized digital invoice and complete settlement via aamarPay or cash.',
                     style: TextStyle(color: AppColors.slateMuted, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
@@ -1887,7 +1873,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                     child: ElevatedButton(
                       onPressed: _showDigitalInvoiceAndPaymentSheet,
                       style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldDark),
-                      child: const Text('VIEW INVOICE & SETTLE (SSLCOMMERZ)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                      child: const Text('VIEW INVOICE & SETTLE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
                     ),
                   ),
                 ],

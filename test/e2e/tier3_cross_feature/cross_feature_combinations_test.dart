@@ -374,7 +374,7 @@ void main() {
   // =========================================================================
   group('Tier 3: Dispatch Tracking & Vehicle Intelligence Combinations', () {
     testWidgets(
-        'T3.4: R1.2 + R2.1: DispatchSettlementSheet displays authentic SSLCommerz bKash & Nagad brand logos cleanly',
+        'T3.4: R1.2 + R2.1: DispatchSettlementSheet displays aamarPay with bKash & Nagad logos and Cash Settlement cleanly',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         E2ETestHarness.wrapWithApp(
@@ -400,7 +400,7 @@ void main() {
                 customerName: 'Tanvir Ahmed',
                 customerPhone: '+8801711000001',
                 onCashSettled: () {},
-                onSslcommerzSettled: () {},
+                onAamarPaySettled: () {},
                 onPendingIpn: () {},
               ),
             ),
@@ -413,12 +413,14 @@ void main() {
 
       expect(E2EFinders.brandLogo('bkash'), findsWidgets);
       expect(E2EFinders.brandLogo('nagad'), findsWidgets);
-      expect(find.text('Legacy fallback (SSLCommerz):'), findsOneWidget);
+      expect(find.textContaining('SSLCommerz'), findsNothing);
+      expect(find.text('aamarPay'), findsOneWidget);
+      expect(find.text('Cash Settlement'), findsOneWidget);
       expect(find.text('PAY ৳ 1050 VIA AAMARPAY'), findsOneWidget);
 
-      await tester.tap(find.text('bKash'));
+      await tester.tap(find.text('Cash Settlement'));
       await tester.pumpAndSettle();
-      expect(find.text('PAY ৳ 1050 VIA SSLCOMMERZ'), findsOneWidget);
+      expect(find.text('CONFIRM CASH ৳ 1050'), findsOneWidget);
 
       await E2ETestHarness.cleanUp(tester);
     });

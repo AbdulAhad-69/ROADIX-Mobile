@@ -22,12 +22,12 @@ Check every command you actually ran locally (leave unchecked if not applicable 
 
 ## Security & Secret Safety Checklist
 
-- [ ] No `.env`, API secrets, `service_role` keys, `SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `AAMARPAY_SIGNATURE_KEY`, or private keys added to source, tests, docs, or client bundles.
+- [ ] No `.env`, `.env.local`, API secrets, `service_role` keys, `CLOUDINARY_API_SECRET`, `AAMARPAY_SIGNATURE_KEY`, or private keys added to source, tests, docs, or client bundles.
 - [ ] No destructive database changes (dropped columns, truncated data, altered historical migrations `01`–`14`).
 - [ ] No remote Supabase data, secrets, or schema modified without explicit authorization.
 - [ ] RLS policies, `is_active_session()`, `is_admin_mfa()`, and payment verification fail closed on errors.
 
 ## Docs & Deployment Notes
 
-- [ ] Documentation updated (`README.md`, `docs/`, `.env.example`) if contracts, env vars, or workflows changed.
+- [ ] Documentation updated (`README.md`, `docs/`) if contracts, env vars (`.env` / `.env.local`), or workflows changed.
 - [ ] Remote deploy steps noted (if any migration, Edge Function, or Supabase Secret must be applied after merge):

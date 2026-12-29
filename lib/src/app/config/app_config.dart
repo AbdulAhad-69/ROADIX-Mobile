@@ -93,15 +93,6 @@ class AppConfig {
   static const int dispatchTimeoutSeconds = 45;
   static const String emergencyHotline = '999';
 
-  static const bool sslcommerzIsSandbox = bool.fromEnvironment(
-    'SSLCOMMERZ_IS_SANDBOX',
-    defaultValue: true,
-  );
-
-  static String get sslcommerzSessionUrl => sslcommerzIsSandbox
-      ? 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
-      : 'https://securepay.sslcommerz.com/gwprocess/v4/api.php';
-
   static const bool aamarPayIsSandbox = bool.fromEnvironment(
     'AAMARPAY_IS_SANDBOX',
     defaultValue: true,

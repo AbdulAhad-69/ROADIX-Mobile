@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:roadix_mobile/src/features/activity/presentation/screens/activity_screen.dart';
-import 'package:roadix_mobile/src/features/dispatch/presentation/screens/sslcommerz_checkout_screen.dart';
+import 'package:roadix_mobile/src/features/dispatch/presentation/screens/aamarpay_checkout_screen.dart';
 import 'package:roadix_mobile/src/core/services/cloudinary_service.dart';
 import 'package:roadix_mobile/src/core/services/invoice_pdf_service.dart';
 import 'package:roadix_mobile/src/core/services/notifications_service.dart';
@@ -147,7 +147,7 @@ void main() {
         laborFee: 'BDT 500',
         partsTotal: 'BDT 450',
         totalAmount: 'BDT 1,250',
-        paymentMethod: 'SSLCommerz',
+        paymentMethod: 'aamarPay-Online',
         paymentStatus: 'Paid',
       );
 
@@ -177,32 +177,32 @@ void main() {
     });
   });
 
-  group('SSLCommerz URL Callback Classifier', () {
+  group('aamarPay URL Callback Classifier', () {
     test('classifies success, failed, cancelled, gateway https, and unsafe schemes', () {
-      final ok = classifySslcommerzUrl(
+      final ok = classifyAamarPayUrl(
         'io.supabase.roadix://payment-callback?status=success&tran_id=RDX-100&val_id=VAL-22',
       );
-      expect(ok.action, equals(SslcommerzNavigationAction.completeSuccess));
+      expect(ok.action, equals(AamarPayNavigationAction.completeSuccess));
       expect(ok.tranId, equals('RDX-100'));
       expect(ok.valId, equals('VAL-22'));
 
-      final fail = classifySslcommerzUrl(
+      final fail = classifyAamarPayUrl(
         'io.supabase.roadix://payment-callback?status=failed&tran_id=RDX-100',
       );
-      expect(fail.action, equals(SslcommerzNavigationAction.completeFailed));
+      expect(fail.action, equals(AamarPayNavigationAction.completeFailed));
 
-      final cancel = classifySslcommerzUrl(
+      final cancel = classifyAamarPayUrl(
         'io.supabase.roadix://payment-callback?status=cancelled&tran_id=RDX-100',
       );
-      expect(cancel.action, equals(SslcommerzNavigationAction.completeCancelled));
+      expect(cancel.action, equals(AamarPayNavigationAction.completeCancelled));
 
-      final gateway = classifySslcommerzUrl(
-        'https://sandbox.sslcommerz.com/gwprocess/v4/gw.php?Q=pay',
+      final gateway = classifyAamarPayUrl(
+        'https://sandbox.aamarpay.com/paynow.php?track=1',
       );
-      expect(gateway.action, equals(SslcommerzNavigationAction.navigate));
+      expect(gateway.action, equals(AamarPayNavigationAction.navigate));
 
-      final blocked = classifySslcommerzUrl('javascript:alert(1)');
-      expect(blocked.action, equals(SslcommerzNavigationAction.block));
+      final blocked = classifyAamarPayUrl('javascript:alert(1)');
+      expect(blocked.action, equals(AamarPayNavigationAction.block));
     });
   });
 

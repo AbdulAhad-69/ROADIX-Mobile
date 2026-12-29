@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PATTERN='service_role|SUPABASE_SERVICE_ROLE_KEY|SSLCOMMERZ_STORE_PASSWD|CLOUDINARY_API_SECRET|AAMARPAY_SIGNATURE_KEY|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'
+          PATTERN='service_role|SUPABASE_SERVICE_ROLE_KEY|CLOUDINARY_API_SECRET|AAMARPAY_SIGNATURE_KEY|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'
           if grep -rnE --exclude-dir=node_modules --exclude-dir=dist "$PATTERN" lib/ admin-web/src/; then
             echo "::error::Forbidden server secret or private key reference found in client source."
             exit 1

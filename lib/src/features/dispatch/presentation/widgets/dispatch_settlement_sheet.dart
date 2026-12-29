@@ -3,13 +3,11 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../core/errors/error_formatter.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/services/aamarpay_service.dart';
-import '../../../../core/services/sslcommerz_service.dart';
 import '../../../../shared/widgets/brand_logo.dart';
-import '../screens/sslcommerz_checkout_screen.dart';
+import '../screens/aamarpay_checkout_screen.dart';
 
 /// Itemized digital invoice and payment settlement sheet.
-/// aamarPay is the primary online gateway; SSLCommerz options remain available
-/// as a legacy fallback until live aamarPay sandbox E2E passes.
+/// Supports online checkout via aamarPay (server-verified) and cash settlement.
 class DispatchSettlementSheet extends StatefulWidget {
   final String requestId;
   final String requestCode;
@@ -21,8 +19,7 @@ class DispatchSettlementSheet extends StatefulWidget {
   final String customerPhone;
   final String customerEmail;
   final VoidCallback onCashSettled;
-  final VoidCallback onSslcommerzSettled;
-  final VoidCallback? onAamarPaySettled;
+  final VoidCallback onAamarPaySettled;
   final VoidCallback onPendingIpn;
   final AamarPayService? aamarPayService;
 
@@ -38,8 +35,7 @@ class DispatchSettlementSheet extends StatefulWidget {
     required this.customerPhone,
     this.customerEmail = '',
     required this.onCashSettled,
-    required this.onSslcommerzSettled,
-    this.onAamarPaySettled,
+    required this.onAamarPaySettled,
     required this.onPendingIpn,
     this.aamarPayService,
   });
@@ -192,26 +188,38 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
               'Cash Settlement',
             ].map(_buildMethodChip).toList(),
           ),
-          const SizedBox(height: 10),
-          const Text(
-            'Legacy fallback (SSLCommerz):',
-            style: TextStyle(
-              color: AppColors.slateMuted,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
+          if (_selectedMethod == _aamarPayMethod) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceTint,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.slateBorder),
+              ),
+              child: const Row(
+                children: [
+                  BrandLogo(brand: 'bkash', size: 18),
+                  SizedBox(width: 6),
+                  BrandLogo(brand: 'nagad', size: 18),
+                  SizedBox(width: 6),
+                  Icon(Icons.credit_card, size: 17, color: Color(0xFF1E40AF)),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Pay securely via bKash, Nagad, or Card through aamarPay.',
+                      style: TextStyle(
+                        color: AppColors.slateMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: const [
-              'SSLCommerz-bKash',
-              'SSLCommerz-Nagad',
-              'SSLCommerz-Card',
-            ].map(_buildMethodChip).toList(),
-          ),
-          if (_selectedMethod == _aamarPayMethod) _buildCustomerDetailsSection(),
+            _buildCustomerDetailsSection(),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -242,9 +250,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
                   : Text(
                       _selectedMethod == _cashMethod
                           ? 'CONFIRM CASH ৳ ${total.toStringAsFixed(0)}'
-                          : _selectedMethod == _aamarPayMethod
-                              ? 'PAY ৳ ${total.toStringAsFixed(0)} VIA AAMARPAY'
-                              : 'PAY ৳ ${total.toStringAsFixed(0)} VIA SSLCOMMERZ',
+                          : 'PAY ৳ ${total.toStringAsFixed(0)} VIA AAMARPAY',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -260,36 +266,20 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
 
   Widget _buildMethodChip(String method) {
     final isSelected = _selectedMethod == method;
-    final displayLabel = method == _aamarPayMethod
-        ? 'aamarPay'
-        : method.replaceAll('SSLCommerz-', '');
-    final Widget iconWidget;
-    if (method == _aamarPayMethod) {
-      iconWidget = const Icon(
-        Icons.verified_user_outlined,
-        size: 18,
-        color: Color(0xFF0F766E),
-      );
-    } else if (method.contains('bKash')) {
-      iconWidget = const BrandLogo(brand: 'bkash', size: 18);
-    } else if (method.contains('Nagad')) {
-      iconWidget = const BrandLogo(brand: 'nagad', size: 18);
-    } else if (method.contains('Card')) {
-      iconWidget = const Icon(
-        Icons.credit_card,
-        size: 18,
-        color: Color(0xFF1E40AF),
-      );
-    } else {
-      iconWidget = const Icon(
-        Icons.payments_outlined,
-        size: 18,
-        color: AppColors.emeraldDark,
-      );
-    }
-
-    final isBkash = method.contains('bKash');
     final isAamarPay = method == _aamarPayMethod;
+    final displayLabel = isAamarPay ? 'aamarPay' : method;
+    final Widget iconWidget = isAamarPay
+        ? const Icon(
+            Icons.verified_user_outlined,
+            size: 18,
+            color: Color(0xFF0F766E),
+          )
+        : const Icon(
+            Icons.payments_outlined,
+            size: 18,
+            color: AppColors.emeraldDark,
+          );
+
     return ChoiceChip(
       avatar: iconWidget,
       label: Text(
@@ -301,15 +291,11 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
         ),
       ),
       selected: isSelected,
-      selectedColor: isAamarPay
-          ? const Color(0xFF0F766E)
-          : (isBkash ? AppColors.bkashPink : AppColors.caliperCrimson),
+      selectedColor: isAamarPay ? const Color(0xFF0F766E) : AppColors.caliperCrimson,
       backgroundColor: AppColors.cardWhite,
       side: BorderSide(
         color: isSelected
-            ? (isAamarPay
-                ? const Color(0xFF0F766E)
-                : (isBkash ? AppColors.bkashCrimson : AppColors.caliperCrimson))
+            ? (isAamarPay ? const Color(0xFF0F766E) : AppColors.caliperCrimson)
             : AppColors.slateBorder,
         width: 1.2,
       ),
@@ -429,89 +415,12 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
         return;
       }
 
-      if (_selectedMethod == _aamarPayMethod) {
-        await _submitAamarPayPayment(
-          total: total,
-          quotationId: quotationId,
-          navigator: navigator,
-          messenger: messenger,
-        );
-        return;
-      }
-
-      final sslService = SSLCommerzService();
-      final sessionResult = await sslService.initiateSession(
-        requestId: widget.requestId,
-        amount: total,
-        customerName: widget.customerName,
-        customerPhone: widget.customerPhone,
+      await _submitAamarPayPayment(
+        total: total,
+        quotationId: quotationId,
+        navigator: navigator,
+        messenger: messenger,
       );
-
-      if (!sessionResult.isSuccess ||
-          sessionResult.gatewayPageUrl == null ||
-          sessionResult.gatewayPageUrl!.isEmpty) {
-        throw StateError(
-          sessionResult.errorMessage ??
-              'Unable to initiate SSLCommerz checkout session.',
-        );
-      }
-
-      final checkoutResult = await navigator.push<SslcommerzCheckoutResult>(
-        MaterialPageRoute(
-          builder: (_) => SslcommerzCheckoutScreen(
-            gatewayPageUrl: sessionResult.gatewayPageUrl!,
-            transactionId: sessionResult.transactionId,
-            amount: total,
-          ),
-        ),
-      );
-
-      if (checkoutResult == null ||
-          checkoutResult.outcome == SslcommerzOutcome.cancelled) {
-        if (mounted) {
-          setState(() => _isProcessing = false);
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Checkout cancelled before completion.'),
-            ),
-          );
-        }
-        return;
-      }
-
-      if (checkoutResult.outcome == SslcommerzOutcome.failed) {
-        throw StateError(
-          checkoutResult.message ?? 'SSLCommerz transaction failed.',
-        );
-      }
-
-      Map<String, dynamic>? settledTx;
-      for (int attempt = 0; attempt < 3; attempt++) {
-        final res = await sslService.recordSettlement(
-          requestId: widget.requestId,
-          quotationId: quotationId,
-          amount: total,
-          paymentMethod: _selectedMethod,
-          gatewayTransactionId: sessionResult.transactionId,
-          additionalMetadata: {
-            'invoice_ref': invoiceRef,
-            'session_key': sessionResult.sessionKey ?? '',
-            if (checkoutResult.valId != null) 'val_id': checkoutResult.valId,
-          },
-        );
-        if (res['status'] == 'completed') {
-          settledTx = res;
-          break;
-        }
-        await Future.delayed(const Duration(seconds: 1));
-      }
-
-      if (mounted) navigator.pop();
-      if (settledTx == null || settledTx['status'] != 'completed') {
-        widget.onPendingIpn();
-      } else {
-        widget.onSslcommerzSettled();
-      }
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);
@@ -554,9 +463,9 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
       );
     }
 
-    final checkoutResult = await navigator.push<SslcommerzCheckoutResult>(
+    final checkoutResult = await navigator.push<AamarPayCheckoutResult>(
       MaterialPageRoute(
-        builder: (_) => SslcommerzCheckoutScreen(
+        builder: (_) => AamarPayCheckoutScreen(
           gatewayLabel: 'aamarPay',
           gatewayPageUrl: sessionResult.paymentUrl!,
           transactionId: sessionResult.gatewayTransactionId,
@@ -566,7 +475,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
     );
 
     if (checkoutResult == null ||
-        checkoutResult.outcome == SslcommerzOutcome.cancelled) {
+        checkoutResult.outcome == AamarPayOutcome.cancelled) {
       if (mounted) {
         setState(() => _isProcessing = false);
         messenger.showSnackBar(
@@ -578,7 +487,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
       return;
     }
 
-    if (checkoutResult.outcome == SslcommerzOutcome.failed) {
+    if (checkoutResult.outcome == AamarPayOutcome.failed) {
       throw StateError(
         checkoutResult.message ?? 'aamarPay transaction failed.',
       );
@@ -608,7 +517,7 @@ class _DispatchSettlementSheetState extends State<DispatchSettlementSheet> {
 
     if (mounted) navigator.pop();
     if (finalResult != null && finalResult.isCompleted) {
-      (widget.onAamarPaySettled ?? widget.onSslcommerzSettled)();
+      widget.onAamarPaySettled();
     } else {
       widget.onPendingIpn();
     }

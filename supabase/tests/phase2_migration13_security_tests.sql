@@ -572,7 +572,7 @@ BEGIN
     PERFORM public.update_mechanic_location(23.8760::DOUBLE PRECISION, 90.3996::DOUBLE PRECISION);
     PERFORM pg_temp.record_pass('MechanicM2', 'update_mechanic_location succeeds for active mechanic');
 
-    -- 5.10 sslcommerz-ipn service_role transition (servicing -> completed) succeeds cleanly
+    -- 5.10 aamarpay-ipn service_role transition (servicing -> completed) succeeds cleanly
     PERFORM pg_temp.set_jwt(v_motorist_id, v_s_mot, v_now_epoch);
     v_req_id := (public.create_service_request(
         23.8759::DOUBLE PRECISION, 90.3995::DOUBLE PRECISION, 'Uttara IPN Test',
@@ -586,7 +586,7 @@ BEGIN
     UPDATE public.service_requests SET status = 'completed', completed_at = now() WHERE id = v_req_id AND status = 'servicing';
     PERFORM pg_temp.assert_true(
         (SELECT status = 'completed'::public.service_status FROM public.service_requests WHERE id = v_req_id),
-        'Lifecycle', 'sslcommerz-ipn service_role servicing -> completed transition succeeds'
+        'Lifecycle', 'aamarpay-ipn service_role servicing -> completed transition succeeds'
     );
 
     RESET ROLE;

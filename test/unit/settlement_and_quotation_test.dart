@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roadix_mobile/src/core/services/sslcommerz_service.dart';
+import 'package:roadix_mobile/src/core/services/aamarpay_service.dart';
 import 'package:roadix_mobile/src/app/config/app_config.dart';
 
 void main() {
@@ -166,54 +166,53 @@ void main() {
     });
   });
 
-  group('Milestone 5: Settlement & SSLCommerz Sandbox Gateway', () {
-    test('AppConfig isolates SSLCommerz credentials server-side cleanly', () {
-      expect(AppConfig.sslcommerzIsSandbox, isTrue);
-      expect(AppConfig.sslcommerzSessionUrl, contains('sandbox.sslcommerz.com'));
+  group('Milestone 5: Settlement & aamarPay Sandbox Gateway', () {
+    test('AppConfig isolates aamarPay credentials server-side cleanly', () {
+      expect(AppConfig.aamarPayIsSandbox, isTrue);
+      expect(AppConfig.aamarPayBaseUrl, contains('sandbox.aamarpay.com'));
       expect(AppConfig.geoapifyApiKey, isA<String>());
     });
 
-    test('SSLCommerzService.initiateSession fails closed without active session', () async {
-      final result = await SSLCommerzService().initiateSession(
+    test('AamarPayService.initiateSession fails closed without valid customer info', () async {
+      final result = await AamarPayService().initiateSession(
         requestId: '00000000-0000-0000-0000-000000000001',
-        amount: 500.0,
-        customerName: 'Test Motorist',
-        customerPhone: '+8801711000001',
+        customer: const AamarPayCustomerInfo(
+          fullName: 'Test Motorist',
+          email: '',
+          phone: '+8801711000001',
+        ),
       );
-      expect(result.transactionId, startsWith('SSLCZ-'));
       expect(result.isSuccess, isFalse);
       expect(result.errorMessage, isNotEmpty);
     });
 
-    test('SSLCommerz session result handles successful gateway response', () {
-      const trxId = 'SSLCZ-SANDBOX-1732200000000';
-      const gatewayUrl = 'https://sandbox.sslcommerz.com/gwprocess/v4/gw.php?Q=pay&SESSIONKEY=abc123xyz';
-      const sessionKey = 'abc123xyz';
+    test('aamarPay session result handles successful gateway response', () {
+      const trxId = 'RDX-AMP-SBX-1732200000000';
+      const paymentUrl = 'https://sandbox.aamarpay.com/paynow.php?track=abc123xyz';
 
-      final result = SSLCommerzSessionResult.success(
-        gatewayPageUrl: gatewayUrl,
-        sessionKey: sessionKey,
-        transactionId: trxId,
+      final result = AamarPaySessionResult.success(
+        paymentUrl: paymentUrl,
+        transactionId: 'tx-1',
+        gatewayTransactionId: trxId,
       );
 
       expect(result.isSuccess, isTrue);
-      expect(result.gatewayPageUrl, equals(gatewayUrl));
-      expect(result.sessionKey, equals(sessionKey));
-      expect(result.transactionId, equals(trxId));
+      expect(result.paymentUrl, equals(paymentUrl));
+      expect(result.gatewayTransactionId, equals(trxId));
       expect(result.errorMessage, isNull);
     });
 
-    test('SSLCommerz session result returns transparent failure when offline or misconfigured', () {
-      const trxId = 'SSLCZ-SANDBOX-1732200000001';
-      final result = SSLCommerzSessionResult.failure(
-        transactionId: trxId,
-        message: 'Could not connect to SSLCommerz Sandbox API.',
+    test('aamarPay session result returns transparent failure when offline or misconfigured', () {
+      const trxId = 'RDX-AMP-SBX-1732200000001';
+      final result = AamarPaySessionResult.failure(
+        gatewayTransactionId: trxId,
+        message: 'Could not connect to aamarPay Sandbox API.',
       );
 
       expect(result.isSuccess, isFalse);
-      expect(result.gatewayPageUrl, isNull);
-      expect(result.transactionId, equals(trxId));
-      expect(result.errorMessage, contains('SSLCommerz Sandbox API'));
+      expect(result.paymentUrl, isNull);
+      expect(result.gatewayTransactionId, equals(trxId));
+      expect(result.errorMessage, contains('aamarPay Sandbox API'));
     });
 
     test('Digital invoice reference formatting conforms to standard format', () {

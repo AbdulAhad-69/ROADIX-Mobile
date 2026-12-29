@@ -477,11 +477,11 @@ void main() {
         }
       }
 
-      selectPaymentMethod('SSLCommerz-bKash');
-      expect(selectedMethod, equals('SSLCommerz-bKash'));
-      expect(chipColor, equals(AppColors.bkashPink));
+      selectPaymentMethod('aamarPay-Online');
+      expect(selectedMethod, equals('aamarPay-Online'));
+      expect(chipColor, equals(AppColors.caliperCrimson));
 
-      selectPaymentMethod('SSLCommerz-Nagad');
+      selectPaymentMethod('Cash Settlement');
       expect(chipColor, equals(AppColors.caliperCrimson));
     });
 
@@ -637,18 +637,18 @@ void main() {
       expect(serviceStatus, equals('servicing'));
 
       // -----------------------------------------------------------------------
-      // STAGE 9: DIGITAL INVOICE & PAYMENT (bKash Settlement)
+      // STAGE 9: DIGITAL INVOICE & PAYMENT (aamarPay Settlement)
       // -----------------------------------------------------------------------
       serviceStatus = 'completed';
       final invoice = {
         'invoice_id': 'INV-2026-9041',
         'amount': quotation['total_amount'],
-        'payment_method': 'SSLCommerz-bKash',
+        'payment_method': 'aamarPay-Online',
         'payment_status': 'pending',
       };
 
       expect(serviceStatus, equals('completed'));
-      expect(invoice['payment_method'], contains('bKash'));
+      expect(invoice['payment_method'], contains('aamarPay'));
 
       // Settle invoice
       invoice['payment_status'] = 'settled';

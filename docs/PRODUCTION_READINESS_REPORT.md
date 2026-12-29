@@ -85,7 +85,8 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 | **Supabase Security Advisor — PostGIS lints** | **INFO/NOISE** | `spatial_ref_sys` RLS disabled (system table), `postgis` in `public`, 3 `st_estimatedextent` PostGIS overloads executable by `anon`/`authenticated`. `31` ROADIX `SECURITY DEFINER` RPCs are flagged by default lint but enforce internal auth/role/MFA checks. |
 | **Supabase Performance Advisor** | **PASS (INFO only)** | `multiple_permissive_policies` on `public.standard_rate_cards` **resolved (`0` warnings)** via Migration 15 split policies; `6` `unused_index` INFO items remain (expected at low QA volume). |
 | **Edge Function CORS** | **PASS (Deployed)** | `admin-kyc-signed-url` v3 and `admin-revoke-session` v3 enforce `ADMIN_WEB_ALLOWED_ORIGINS` allowlist (verified live: `127.0.0.1:5173` `200`, `evil.example.com` `403`). Set production origin(s) in `ADMIN_WEB_ALLOWED_ORIGINS` secret before hosting cutover. |
-| **Root `.env` Secret Hygiene** | **WARN** | Gitignored root `.env` co-locates server-only secrets (`SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) with client keys. **Never** run release builds with `--dart-define-from-file=.env`. Separate server secrets into Supabase Secrets / CI only. |
+| **Root `.env` Secret Hygiene** | **PASS** | Server-only keys (`SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) moved out of `.env` into gitignored `.env.server.local`. Client-only `.env` verified via `flutter build apk --debug --dart-define-from-file=.env` (`37.5s`, exit `0`). |
+| **Local `admin-web/.env` Configuration** | **PASS** | Created gitignored `admin-web/.env` with public `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` only (`rgzmoqpkugpcqfryrjkj`); `admin-web` build verified (`ADMIN_DIST_SECRET_SCAN=0`) and local dev server running at `http://127.0.0.1:5173`. |
 | **Android Release Signing** | **READY (Keystore Pending)** | `android/app/build.gradle.kts` loads `android/key.properties` and fails fast with `GradleException` on `*Release*` tasks if missing (never falls back to debug keys). Template provided at `android/key.properties.example`; no real keystore generated/committed. |
 | **Android Deep Links** | **PASS** | `AndroidManifest.xml` declares intent filters for `io.supabase.roadix://login-callback` and `io.supabase.roadix://payment-callback`. |
 | **Admin Web Deployment Config** | **READY (Hosting Pending)** | `admin-web/vercel.json` and `admin-web/public/_redirects` included for SPA deep-route fallbacks. Configure `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` in hosting CI/CD before deploy. |
@@ -97,10 +98,10 @@ All live writes used isolated ephemeral `phase9.*` fixtures in `rgzmoqpkugpcqfry
 
 1. **P0 — External Payment Gateways:**
    - **aamarPay:** Re-run the 10 remaining live sandbox E2E tests once `sandbox.aamarpay.com` recovers (still timed out at TCP connect on 2026-12-30).
-   - **SSLCommerz:** Retained as legacy fallback; resolve sandbox credential `502` response in Supabase Secrets / SSLCommerz portal if relying on SSLCommerz before aamarPay recovers.
+   - **SSLCommerz:** Retained as legacy fallback; `sandbox.sslcommerz.com` is TCP-reachable (HTTP `405` on bare GET), resolve sandbox credential `502` response in Supabase Secrets / SSLCommerz portal if relying on SSLCommerz before aamarPay recovers.
 2. **P0 — Android Production Upload Keystore:** Generate a production `.jks` keystore outside Git, copy `android/key.properties.example` → `android/key.properties` (gitignored), and configure CI secrets before Play Store release.
-3. **P1 — Admin Web Hosting & TOTP Enrollment:** Deploy `admin-web/` with `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`, set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets to the production origin, and enroll an admin TOTP factor (`auth.mfa_factors` currently `0`).
-4. **P1 — Auth & Secret Hygiene:** Enable **Leaked Password Protection** in Supabase Auth Dashboard and remove server-only secrets from any developer `.env` used for Flutter builds (follow `.env.example`).
+3. **P1 — Admin Account, TOTP Enrollment & Public Hosting:** Currently **`0` `admin` rows** exist in `public.profiles` (`auth.mfa_factors: 0`). Promote a chosen/created admin email, enroll TOTP at `http://127.0.0.1:5173`, then optionally deploy `admin-web/` to Vercel/Netlify/Cloudflare Pages and set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets to the production origin.
+4. **P1 — Supabase Auth Setting:** Enable **Leaked Password Protection** in Supabase Auth Dashboard (`HaveIBeenPwned`).
 5. **P2 — Phase 12 Polish:** Schedule `MechanicHomeScreen` dark-card migration (`NFR-09`).
 
 ## 6. Not Tested in This Run

@@ -126,7 +126,7 @@ void main() {
       }
     });
 
-    test('.env and .env.example contain Cloudinary configurations', () {
+    test('.env and .env.example contain expected Cloudinary configuration', () {
       final envFile = File('.env');
       if (envFile.existsSync()) {
         final envContent = envFile.readAsStringSync();
@@ -134,15 +134,19 @@ void main() {
         expect(envContent, contains('CLOUDINARY_API_KEY'));
         expect(envContent, contains('CLOUDINARY_API_SECRET'));
         expect(envContent, contains('CLOUDINARY_URL'));
+        expect(envContent, isNot(contains('SSLCOMMERZ_')));
       }
 
       final exampleFile = File('.env.example');
       expect(exampleFile.existsSync(), isTrue);
       final exampleContent = exampleFile.readAsStringSync();
       expect(exampleContent, contains('CLOUDINARY_CLOUD_NAME='));
+      expect(exampleContent, contains('CLOUDINARY_API_KEY='));
+      expect(exampleContent, contains('CLOUDINARY_API_SECRET='));
+      expect(exampleContent, contains('CLOUDINARY_URL='));
       expect(exampleContent, isNot(contains('kefzjqi3')));
-      expect(exampleContent, contains('CLOUDINARY_API_KEY'));
-      expect(exampleContent, contains('CLOUDINARY_API_SECRET'));
+      expect(exampleContent, isNot(contains('rgzmoqpkugpcqfryrjkj')));
+      expect(exampleContent, isNot(contains('SSLCOMMERZ_')));
     });
   });
 

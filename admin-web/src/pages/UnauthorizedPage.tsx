@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../auth/AdminAuthContext';
+import { AuthShowcaseShell } from '../components/AuthShowcaseShell';
 import type { AdminBlockReason } from '../types/auth';
 
 function describeBlockReason(
@@ -53,26 +54,19 @@ export function UnauthorizedPage() {
   }
 
   return (
-    <main className="command-viewport">
-      <section className="command-card" aria-labelledby="unauthorized-title">
-        <div className="command-header">
-          <span className="brand-badge">ROADIX ADMIN</span>
-          <span className="env-pill">ACCESS DENIED</span>
-        </div>
-
-        <h1 id="unauthorized-title" className="command-title">
-          {copy.title}
-        </h1>
-        <p className="command-subtitle">{copy.detail}</p>
-
-        <button
-          type="button"
-          className="primary-button link-button"
-          onClick={() => void handleSignOut()}
-        >
-          Sign Out & Return to Login
-        </button>
-      </section>
-    </main>
+    <AuthShowcaseShell
+      badge="ACCESS DENIED"
+      titleId="unauthorized-title"
+      title={copy.title}
+      subtitle={copy.detail}
+    >
+      <button
+        type="button"
+        className="primary-button link-button"
+        onClick={() => void handleSignOut()}
+      >
+        Sign Out &amp; Return to Login
+      </button>
+    </AuthShowcaseShell>
   );
 }

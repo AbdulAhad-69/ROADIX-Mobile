@@ -5,7 +5,7 @@ void main() {
   group('Phase 2 — Migration 13 & Edge Function Security Contracts', () {
     late String migration13Sql;
     late String cloudinarySignTs;
-    late String sslcommerzInitTs;
+    late String aamarPayInitTs;
     late String adminRevokeSessionTs;
     late String adminKycSignedUrlTs;
 
@@ -16,8 +16,8 @@ void main() {
       cloudinarySignTs = File(
         'supabase/functions/cloudinary-sign/index.ts',
       ).readAsStringSync();
-      sslcommerzInitTs = File(
-        'supabase/functions/sslcommerz-init/index.ts',
+      aamarPayInitTs = File(
+        'supabase/functions/aamarpay-init/index.ts',
       ).readAsStringSync();
       adminRevokeSessionTs = File(
         'supabase/functions/admin-revoke-session/index.ts',
@@ -108,17 +108,17 @@ void main() {
       expect(cloudinarySignTs, contains(r'const folder = `${rawFolder}/${user.id}`;'));
     });
 
-    test('sslcommerz-init enforces canonical motorist context, duplicate settlement block, 15s timeout, and failure cleanup', () {
-      expect(sslcommerzInitTs, contains('userClient.rpc("get_my_account_context")'));
-      expect(sslcommerzInitTs, contains('ctx.role !== "motorist"'));
-      expect(sslcommerzInitTs, contains('Service request has already been settled.'));
-      expect(sslcommerzInitTs, contains('io.supabase.roadix://payment-callback'));
-      expect(sslcommerzInitTs, contains('export const GATEWAY_TIMEOUT_MS = 15_000;'));
-      expect(sslcommerzInitTs, contains('new AbortController()'));
-      expect(sslcommerzInitTs, contains('status: 504'));
-      expect(sslcommerzInitTs, contains('status: 502'));
-      expect(sslcommerzInitTs, contains('await markTransactionFailed();'));
-      expect(sslcommerzInitTs, isNot(contains('gatewayJson.failedreason')));
+    test('aamarpay-init enforces canonical motorist context, duplicate settlement block, 15s timeout, and failure cleanup', () {
+      expect(aamarPayInitTs, contains('userClient.rpc("get_my_account_context")'));
+      expect(aamarPayInitTs, contains('ctx.role !== "motorist"'));
+      expect(aamarPayInitTs, contains('Service request has already been settled.'));
+      expect(aamarPayInitTs, contains('/functions/v1/aamarpay-ipn'));
+      expect(aamarPayInitTs, contains('export const GATEWAY_TIMEOUT_MS = 15_000;'));
+      expect(aamarPayInitTs, contains('new AbortController()'));
+      expect(aamarPayInitTs, contains('status: 504'));
+      expect(aamarPayInitTs, contains('status: 502'));
+      expect(aamarPayInitTs, contains('await markTransactionFailed();'));
+      expect(aamarPayInitTs, contains('if (ctx.is_anonymous === true)'));
     });
 
     test('admin-revoke-session verifies is_admin_mfa and delegates atomically to service_role helper', () {
@@ -156,7 +156,6 @@ void main() {
       expect(aamarPayIpnTs, contains('aamarpay_ipn_trxcheck'));
       expect(aamarPayInitTs, contains('if (ctx.is_anonymous === true)'));
       expect(aamarPayVerifyTs, contains('if (ctx.is_anonymous === true)'));
-      expect(sslcommerzInitTs, contains('if (ctx.is_anonymous === true)'));
     });
 
     test('Migration 15 disables anonymous sessions non-destructively in is_active_session()', () {

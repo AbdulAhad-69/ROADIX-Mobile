@@ -77,9 +77,11 @@
 
 ## Remaining Manual Actions & External Dependencies
 
-1. **Production Android upload keystore:** Generate `.jks` outside Git and create gitignored `android/key.properties` from `android/key.properties.example`.
-2. **Admin Web production deploy & MFA:** Deploy `admin-web/` with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`, set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets, and enroll an admin TOTP factor.
-3. **Supabase Auth Dashboard setting:** Enable **Leaked Password Protection** (`HaveIBeenPwned`).
-4. **Root `.env` secret hygiene:** Move server-only secrets (`SSLCOMMERZ_STORE_PASSWD`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_URL`) out of any local `.env` used for Flutter builds.
-5. **External payment gateway uptime:** Re-run the 10 aamarPay sandbox E2E tests once `sandbox.aamarpay.com` recovers; keep SSLCommerz as legacy fallback until then.
+1. **Admin account & TOTP setup:** Currently **`0` `admin` rows** exist in `public.profiles` (`auth.mfa_factors: 0`). Create/pick an admin email, promote it, then sign in at `http://127.0.0.1:5173` (local `admin-web/.env` is already configured and running) to enroll Google Authenticator.
+2. **Production Android upload keystore:** Generate `.jks` outside Git and create gitignored `android/key.properties` from `android/key.properties.example`.
+3. **Admin Web public hosting (optional):** Deploy `admin-web/` to Vercel/Netlify/Cloudflare Pages with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`, then set `ADMIN_WEB_ALLOWED_ORIGINS` in Supabase Edge Function Secrets.
+4. **Supabase Auth Dashboard setting:** Enable **Leaked Password Protection** (`HaveIBeenPwned`).
+5. **External payment gateway uptime:** Re-run the 10 aamarPay sandbox E2E tests once `sandbox.aamarpay.com` recovers; keep SSLCommerz (`sandbox.sslcommerz.com` reachable, HTTP `405` on bare GET) as legacy fallback until then.
 6. **Phase 12 backlog:** `MechanicHomeScreen` dark-card migration (`NFR-09`), FCM/APNs push alerts (`FR-T03`), native foreground location service (`FR-T05`), offline sync queue (`NFR-06`), and flatbed towing escalation (`FR-T08`).
+
+*(Completed on 2026-12-30: Root `.env` secret separation into `.env.server.local`, `admin-web/.env` creation + `ADMIN_DIST_SECRET_SCAN=0` build, and `flutter build apk --debug --dart-define-from-file=.env` installed on `emulator-5554`.)*
