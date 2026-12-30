@@ -101,7 +101,14 @@ export function FinancialsPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Financial & Settlement Ledger</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot ok" aria-hidden="true" />
+            Settlement ledger
+          </span>
+          <h1 className="command-title">
+            Financials.{' '}
+            <span className="title-muted">aamarPay &amp; cash settlements.</span>
+          </h1>
           <p className="command-subtitle">
             Audited payment records from <code>admin_list_transactions</code>{' '}
             (aamarPay online settlements and verified cash collections).

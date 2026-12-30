@@ -111,7 +111,14 @@ export function DispatchesPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Dispatch & Rescue Oversight</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot" aria-hidden="true" />
+            Dispatch control
+          </span>
+          <h1 className="command-title">
+            Rescue dispatches.{' '}
+            <span className="title-muted">Oversight &amp; overrides.</span>
+          </h1>
           <p className="command-subtitle">
             Monitor roadside emergencies via <code>admin_list_dispatches</code>{' '}
             and execute audited interventions via{' '}

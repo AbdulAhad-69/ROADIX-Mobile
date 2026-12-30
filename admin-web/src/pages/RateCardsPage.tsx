@@ -114,7 +114,14 @@ export function RateCardsPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Standard Diagnostic Rate Cards</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot" aria-hidden="true" />
+            Pricing governance
+          </span>
+          <h1 className="command-title">
+            Diagnostic rates.{' '}
+            <span className="title-muted">Standardized fee bands.</span>
+          </h1>
           <p className="command-subtitle">
             Manage standardized diagnostic fee ranges via{' '}
             <code>admin_upsert_rate_card</code>. Click any row to edit its

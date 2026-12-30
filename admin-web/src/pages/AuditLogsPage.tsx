@@ -104,7 +104,14 @@ export function AuditLogsPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Immutable Administrative Audit Logs</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot" aria-hidden="true" />
+            Compliance trail
+          </span>
+          <h1 className="command-title">
+            Audit logs.{' '}
+            <span className="title-muted">Immutable operator history.</span>
+          </h1>
           <p className="command-subtitle">
             Append-only trail from <code>admin_list_audit_logs</code> recording
             every privileged mutation and private KYC document access.

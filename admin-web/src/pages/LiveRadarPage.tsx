@@ -63,7 +63,14 @@ export function LiveRadarPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Live Emergency Radar</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot amber" aria-hidden="true" />
+            Live operations
+          </span>
+          <h1 className="command-title">
+            Emergency radar.{' '}
+            <span className="title-muted">Active rescues &amp; workshops.</span>
+          </h1>
           <p className="command-subtitle">
             Real-time verified workshops (<code>admin_list_active_mechanics</code>)
             and open roadside rescues (<code>admin_list_dispatches</code>).

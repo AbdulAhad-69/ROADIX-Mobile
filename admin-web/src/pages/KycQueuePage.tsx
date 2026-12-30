@@ -143,7 +143,14 @@ export function KycQueuePage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">Mechanic KYC Verification Queue</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot" aria-hidden="true" />
+            Verification queue
+          </span>
+          <h1 className="command-title">
+            Mechanic KYC.{' '}
+            <span className="title-muted">Private document review.</span>
+          </h1>
           <p className="command-subtitle">
             Inspect private NID & trade-license submissions via{' '}
             <code>admin-kyc-signed-url</code> (60s TTL, audited) and decide via{' '}

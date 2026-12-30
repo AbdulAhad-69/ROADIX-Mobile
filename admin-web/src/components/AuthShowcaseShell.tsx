@@ -9,6 +9,8 @@ interface AuthShowcaseShellProps {
   children: ReactNode;
 }
 
+const RULER_TICKS = Array.from({ length: 28 }, (_, i) => i);
+
 export function AuthShowcaseShell({
   badge,
   titleId,
@@ -17,99 +19,116 @@ export function AuthShowcaseShell({
   children,
 }: AuthShowcaseShellProps) {
   return (
-    <main className="auth-split-viewport">
-      <aside className="auth-showcase" aria-label="ROADIX Operations overview">
-        <div className="auth-showcase-glow" aria-hidden="true" />
-        <div className="auth-showcase-inner">
-          <div className="auth-showcase-brand">
-            <img
-              src="/roadix-icon.png"
-              alt="ROADIX"
-              className="auth-showcase-icon"
-              width={52}
-              height={52}
-            />
+    <div className="auth-bento-viewport">
+      <header className="auth-floating-bar">
+        <div className="mira-brand">
+          <img
+            src="/roadix-icon.png"
+            alt="ROADIX"
+            className="mira-brand-icon"
+            width={32}
+            height={32}
+          />
+          <span className="mira-brand-word">roadix</span>
+          <span className="mira-brand-sub">admin</span>
+        </div>
+        <span className="env-pill">AAL2 PROTECTED</span>
+      </header>
+
+      <main className="auth-bento-center">
+        <div className="auth-bento-grid">
+          <aside className="auth-dark-card" aria-label="ROADIX Operations overview">
+            <div className="mira-dark-glow" aria-hidden="true" />
+
             <div>
-              <div className="auth-showcase-wordmark">ROADIX</div>
-              <div className="auth-showcase-tag">OPERATIONS COMMAND</div>
+              <span className="auth-dark-eyebrow">
+                <span className="mira-eyebrow-dot" aria-hidden="true" />
+                Operations Command · Bangladesh
+              </span>
+              <h2 className="auth-dark-headline">
+                Roadside control. <span>Calm precision.</span>
+              </h2>
+              <p className="auth-dark-desc">
+                Real-time dispatch radar, private technician verification,
+                settlement auditing, and role governance — built for rapid
+                emergency response.
+              </p>
             </div>
-          </div>
 
-          <div className="auth-showcase-copy">
-            <span className="auth-env-chip">
-              <span className="live-dot" aria-hidden="true" />
-              Bangladesh Dispatch Network
-            </span>
-            <h2 className="auth-showcase-headline">
-              Mission control for roadside rescue operations.
-            </h2>
-            <p className="auth-showcase-desc">
-              Real-time emergency oversight, private technician KYC review,
-              settlement auditing, and access governance — unified in one
-              hardened command portal.
-            </p>
-          </div>
-
-          <ul className="auth-feature-list">
-            <li>
-              <span className="auth-feature-icon">
-                <IconRadar size={18} />
-              </span>
-              <div>
-                <strong>Live Emergency Dispatch</strong>
-                <span>Monitor active breakdowns and on-duty workshops across Dhaka &amp; highways.</span>
+            <div className="mira-ruler-wrap" aria-hidden="true">
+              <div className="mira-ruler-ticks">
+                {RULER_TICKS.map((idx) => (
+                  <span
+                    key={idx}
+                    className={`mira-tick${idx === 19 ? ' active' : idx % 5 === 0 ? ' major' : ''}`}
+                  />
+                ))}
               </div>
-            </li>
-            <li>
-              <span className="auth-feature-icon">
-                <IconKyc size={18} />
-              </span>
-              <div>
-                <strong>Private KYC Verification</strong>
-                <span>Short-lived signed document previews with immutable access audit trails.</span>
+              <div className="mira-ruler-labels">
+                <span>DISPATCH</span>
+                <span>KYC</span>
+                <span>LEDGER</span>
+                <span>AUDIT</span>
               </div>
-            </li>
-            <li>
-              <span className="auth-feature-icon">
-                <IconLock size={18} />
-              </span>
-              <div>
-                <strong>Enforced AAL2 Security</strong>
-                <span>Server-side role validation and mandatory TOTP authenticator verification.</span>
-              </div>
-            </li>
-          </ul>
-
-          <div className="auth-showcase-footer">
-            <span>Protected Portal • Public signup disabled</span>
-          </div>
-        </div>
-      </aside>
-
-      <section className="auth-form-pane">
-        <div className="command-card" aria-labelledby={titleId}>
-          <div className="command-header">
-            <div className="card-brand-lockup">
-              <img
-                src="/roadix-logo.png"
-                alt="ROADIX logo"
-                className="card-brand-logo"
-                width={32}
-                height={32}
-              />
-              <span className="card-brand-text">ROADIX</span>
             </div>
-            <span className="env-pill">{badge}</span>
-          </div>
 
-          <h1 id={titleId} className="command-title">
-            {title}
-          </h1>
-          <p className="command-subtitle">{subtitle}</p>
+            <ul className="auth-cap-list">
+              <li>
+                <span className="auth-cap-icon">
+                  <IconRadar size={15} />
+                </span>
+                <div>
+                  <strong>Live Emergency Radar</strong>
+                  <span>Track active breakdowns and verified workshops in real time.</span>
+                </div>
+              </li>
+              <li>
+                <span className="auth-cap-icon">
+                  <IconKyc size={15} />
+                </span>
+                <div>
+                  <strong>Private KYC Review</strong>
+                  <span>Short-lived signed document previews with audit logging.</span>
+                </div>
+              </li>
+              <li>
+                <span className="auth-cap-icon">
+                  <IconLock size={15} />
+                </span>
+                <div>
+                  <strong>Mandatory AAL2 TOTP</strong>
+                  <span>Server-side role validation and authenticator verification.</span>
+                </div>
+              </li>
+            </ul>
+          </aside>
 
-          {children}
+          <section className="auth-light-card" aria-labelledby={titleId}>
+            <div className="auth-card-head">
+              <div className="auth-card-brand">
+                <img
+                  src="/roadix-logo.png"
+                  alt="ROADIX logo"
+                  className="auth-card-logo"
+                  width={28}
+                  height={28}
+                />
+                <span className="mira-brand-word" style={{ fontSize: 16 }}>
+                  roadix
+                </span>
+              </div>
+              <span className="env-pill">{badge}</span>
+            </div>
+
+            <h1 id={titleId} className="auth-card-title">
+              {title}
+            </h1>
+            <p className="auth-card-subtitle">{subtitle}</p>
+
+            {children}
+          </section>
         </div>
-      </section>
-    </main>
+      </main>
+    </div>
   );
 }

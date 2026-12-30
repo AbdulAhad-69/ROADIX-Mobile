@@ -170,7 +170,14 @@ export function UsersPage() {
     <section className="admin-module-section">
       <header className="admin-module-header">
         <div>
-          <h1 className="command-title">User & Role Management</h1>
+          <span className="mira-eyebrow">
+            <span className="mira-eyebrow-dot" aria-hidden="true" />
+            Identity governance
+          </span>
+          <h1 className="command-title">
+            Account roster.{' '}
+            <span className="title-muted">Roles &amp; active sessions.</span>
+          </h1>
           <p className="command-subtitle">
             Manage canonical roles (<code>set_user_role</code>), suspension (
             <code>admin_set_user_active</code>), and immediate session revocation

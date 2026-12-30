@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAdminAuth } from '../auth/AdminAuthContext';
 import {
   IconAudit,
@@ -12,192 +12,176 @@ import {
   IconOverview,
   IconRadar,
   IconRateCards,
-  IconShieldCheck,
   IconUsers,
 } from './Icons';
 
 interface NavItem {
   to: string;
   label: string;
+  fullLabel: string;
   icon: ComponentType<{ size?: number }>;
-  section: 'Operations' | 'Management' | 'Governance';
 }
 
 const ADMIN_NAV_ITEMS: readonly NavItem[] = [
-  { to: '/overview', label: 'Overview', icon: IconOverview, section: 'Operations' },
-  { to: '/radar', label: 'Live Radar', icon: IconRadar, section: 'Operations' },
-  { to: '/dispatches', label: 'Dispatches', icon: IconDispatches, section: 'Operations' },
-  { to: '/kyc', label: 'Mechanic KYC', icon: IconKyc, section: 'Management' },
-  { to: '/users', label: 'Users', icon: IconUsers, section: 'Management' },
-  { to: '/rate-cards', label: 'Rate Cards', icon: IconRateCards, section: 'Management' },
-  { to: '/financials', label: 'Financials', icon: IconFinancials, section: 'Governance' },
-  { to: '/audit-logs', label: 'Audit Logs', icon: IconAudit, section: 'Governance' },
+  { to: '/overview', label: 'Overview', fullLabel: 'Operations Overview', icon: IconOverview },
+  { to: '/radar', label: 'Radar', fullLabel: 'Live Emergency Radar', icon: IconRadar },
+  { to: '/dispatches', label: 'Dispatches', fullLabel: 'Dispatch Oversight', icon: IconDispatches },
+  { to: '/kyc', label: 'KYC', fullLabel: 'Mechanic KYC Queue', icon: IconKyc },
+  { to: '/users', label: 'Users', fullLabel: 'Account Roster', icon: IconUsers },
+  { to: '/financials', label: 'Financials', fullLabel: 'Settlement Ledger', icon: IconFinancials },
+  { to: '/rate-cards', label: 'Rates', fullLabel: 'Diagnostic Rate Cards', icon: IconRateCards },
+  { to: '/audit-logs', label: 'Audit', fullLabel: 'Immutable Audit Logs', icon: IconAudit },
 ];
 
-const NAV_SECTIONS = ['Operations', 'Management', 'Governance'] as const;
-
-function getOperatorInitials(emailOrId: string): string {
-  const cleaned = emailOrId.trim();
-  if (!cleaned) return 'AD';
-  const local = cleaned.split('@')[0] ?? cleaned;
+function getInitials(label: string): string {
+  const clean = label.trim();
+  if (!clean) return 'AD';
+  const local = clean.split('@')[0] ?? clean;
   const parts = local.split(/[._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   return local.slice(0, 2).toUpperCase();
+}
+
+function getShortOperator(label: string): string {
+  const local = (label.split('@')[0] ?? label).trim();
+  if (!local) return 'Operator';
+  return local.length > 16 ? `${local.slice(0, 15)}…` : local;
 }
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const { session, accountContext, signOut } = useAdminAuth();
-  const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const operatorLabel =
     session?.user.email ?? accountContext?.user_id ?? 'Admin';
-  const activeItem =
-    ADMIN_NAV_ITEMS.find((item) => location.pathname.startsWith(item.to)) ??
-    ADMIN_NAV_ITEMS[0];
 
   return (
-    <div className="admin-shell">
-      {drawerOpen && (
-        <div
-          className="sidebar-backdrop"
-          aria-hidden="true"
-          onClick={() => setDrawerOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`admin-sidebar${drawerOpen ? ' open' : ''}`}
-        aria-label="Administrative navigation"
-      >
-        <div className="admin-sidebar-header">
-          <Link
-            to="/overview"
-            className="sidebar-brand"
-            onClick={() => setDrawerOpen(false)}
-          >
+    <div className="mira-shell">
+      <div className="mira-topbar-wrap">
+        <header className="mira-topbar" aria-label="Administrative navigation">
+          <Link to="/overview" className="mira-brand">
             <img
               src="/roadix-icon.png"
               alt="ROADIX"
-              className="sidebar-brand-icon"
-              width={36}
-              height={36}
+              className="mira-brand-icon"
+              width={32}
+              height={32}
             />
-            <div className="sidebar-brand-meta">
-              <span className="sidebar-brand-name">ROADIX</span>
-              <span className="sidebar-brand-sub">ADMIN COMMAND</span>
-            </div>
+            <span className="mira-brand-word">roadix</span>
+            <span className="mira-brand-sub">admin</span>
           </Link>
-          <button
-            type="button"
-            className="sidebar-close-btn"
-            aria-label="Close navigation menu"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <IconClose size={18} />
-          </button>
-        </div>
 
-        <nav className="admin-nav">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section} className="nav-group">
-              <div className="nav-group-label">{section}</div>
-              {ADMIN_NAV_ITEMS.filter((item) => item.section === section).map(
-                (item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      onClick={() => setDrawerOpen(false)}
-                      className={({ isActive }) =>
-                        `admin-nav-link${isActive ? ' active' : ''}`
-                      }
-                    >
-                      <Icon size={17} />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  );
-                },
-              )}
-            </div>
-          ))}
-        </nav>
+          <nav className="mira-nav-track" aria-label="Primary modules">
+            {ADMIN_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `mira-nav-pill${isActive ? ' active' : ''}`
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
 
-        <div className="admin-sidebar-footer">
-          <div className="operator-card">
-            <div className="operator-avatar" aria-hidden="true">
-              {getOperatorInitials(operatorLabel)}
-            </div>
-            <div className="operator-meta">
-              <span className="operator-role">
-                <IconShieldCheck size={12} />
-                AAL2 VERIFIED
+          <div className="mira-topbar-right">
+            <div className="mira-user-chip" title={`AAL2 Verified • ${operatorLabel}`}>
+              <span className="mira-avatar" aria-hidden="true">
+                {getInitials(operatorLabel)}
               </span>
-              <span className="admin-email" title={operatorLabel}>
-                {operatorLabel}
+              <span className="mira-user-label">
+                {getShortOperator(operatorLabel)}
               </span>
             </div>
-          </div>
-          <button
-            type="button"
-            className="sidebar-signout-btn"
-            onClick={() => void signOut()}
-          >
-            <IconLogOut size={16} />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </aside>
-
-      <div className="admin-content-frame">
-        <header className="admin-topbar">
-          <div className="topbar-left">
             <button
               type="button"
-              className="topbar-menu-btn"
+              className="mira-signout-pill"
+              onClick={() => void signOut()}
+            >
+              <span>Sign out</span>
+            </button>
+            <button
+              type="button"
+              className="mira-menu-toggle"
               aria-label="Open navigation menu"
               onClick={() => setDrawerOpen(true)}
             >
-              <IconMenu size={19} />
+              <IconMenu size={18} />
             </button>
-            <img
-              src="/roadix-logo.png"
-              alt=""
-              className="topbar-mobile-logo"
-              width={24}
-              height={24}
-              aria-hidden="true"
-            />
-            <div className="topbar-breadcrumb">
-              <span className="breadcrumb-root">{activeItem.section}</span>
-              <span className="breadcrumb-sep" aria-hidden="true">/</span>
-              <span className="breadcrumb-current">{activeItem.label}</span>
-            </div>
-          </div>
-
-          <div className="topbar-right">
-            <span className="live-status-pill">
-              <span className="live-dot" aria-hidden="true" />
-              SUPABASE LIVE
-            </span>
-            {activeItem.to !== '/radar' && (
-              <Link to="/radar" className="topbar-radar-link">
-                <IconRadar size={14} />
-                <span>Radar</span>
-              </Link>
-            )}
-            <span className="topbar-security-pill">
-              <IconShieldCheck size={13} />
-              <span>AAL2 TOTP</span>
-            </span>
           </div>
         </header>
-
-        <main className="admin-main">{children}</main>
       </div>
+
+      {drawerOpen && (
+        <>
+          <div
+            className="mira-drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="mira-mobile-drawer" aria-label="Mobile navigation">
+            <div className="mira-drawer-head">
+              <div className="mira-brand">
+                <img
+                  src="/roadix-icon.png"
+                  alt="ROADIX"
+                  className="mira-brand-icon"
+                  width={30}
+                  height={30}
+                />
+                <span className="mira-brand-word">roadix</span>
+              </div>
+              <button
+                type="button"
+                className="mira-menu-toggle"
+                style={{ display: 'inline-flex' }}
+                aria-label="Close navigation menu"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <IconClose size={17} />
+              </button>
+            </div>
+
+            <nav className="mira-drawer-nav">
+              {ADMIN_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setDrawerOpen(false)}
+                    className={({ isActive }) =>
+                      `mira-drawer-link${isActive ? ' active' : ''}`
+                    }
+                  >
+                    <Icon size={17} />
+                    <span>{item.fullLabel}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            <div className="mira-drawer-footer">
+              <div className="mira-user-chip" style={{ maxWidth: '100%' }}>
+                <span className="mira-avatar">{getInitials(operatorLabel)}</span>
+                <span className="mira-user-label">{operatorLabel}</span>
+              </div>
+              <button
+                type="button"
+                className="mira-signout-pill"
+                style={{ justifyContent: 'center' }}
+                onClick={() => void signOut()}
+              >
+                <IconLogOut size={15} />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+
+      <main className="admin-main">{children}</main>
     </div>
   );
 }
